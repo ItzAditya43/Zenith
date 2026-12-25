@@ -10,6 +10,7 @@ browser), matching the project's stdlib-first, fully-local philosophy.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import re
@@ -21,7 +22,7 @@ from fastapi.responses import Response, StreamingResponse
 from fpdf import FPDF
 
 from app.db import storage
-from app.services import folder_service, memory_service, persona_service
+from app.services import archive_service, folder_service, memory_service, persona_service
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -118,6 +119,24 @@ async def export_one(conversation_id: str, format: str = "markdown", metadata: b
                         headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
     return Response(_conversation_to_markdown(conv, metadata, attachments), media_type="text/markdown",
                     headers={"Content-Disposition": f'attachment; filename="{name}.md"'})
+
+
+@router.get("/archive")
+async def export_archive(ids: str):
+    """One or more chats (comma-separated ids) as a zip with their files and
+    citations. Another Zenith can import it. See archive_service."""
+    from urllib.parse import quote
+
+    wanted = list(dict.fromkeys(i for i in ids.split(",") if i))
+    if not wanted or len(wanted) > 1000:
+        raise HTTPException(400, "Pick between 1 and 1000 chats.")
+    try:
+        data, name = await asyncio.to_thread(archive_service.build, wanted)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    ascii_name = name.encode("ascii", "ignore").decode().strip() or "chat.zenith.zip"
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
 
 
 @router.get("/markdown")

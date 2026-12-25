@@ -6,6 +6,7 @@ stranded in another tool. All are self-serve exports (no API, no scraping):
 - Open WebUI chat exports (`[{"chat": {"title", "messages"|"history"}}]`)
 - OpenAI-style message lists (`[{"role", "content"}]` or `{"messages": [...]}`),
   which LM Studio, LibreChat and many scripts produce
+- Zenith chat archives (.zenith.zip, see archive_service)
 - Markdown transcripts, including Zenith's own Markdown export and
   "**You:**" / "## User" style files
 
@@ -21,6 +22,7 @@ from datetime import datetime
 
 from app.core.logging import get_logger
 from app.db import storage
+from app.services import attachments
 
 log = get_logger(__name__)
 
@@ -397,12 +399,33 @@ def undo_batch(batch_id: str) -> int:
     return len(ids)
 
 
+def _import_attachments(items: list[dict], conversation_id: str, files: dict[str, str],
+                        documents: list[tuple[str, str]]) -> list[dict]:
+    """Save an archive's files as uploads of this chat. One that can't be saved
+    (missing, too big, not what its name says) stays as a name only."""
+    out = []
+    for a in items:
+        att = None
+        if a.get("data"):
+            try:
+                att = attachments.save_upload(a["name"], a["data"], conversation_id=conversation_id)
+            except attachments.AttachmentError as exc:
+                log.warning("import.attachment_skipped", error=str(exc))
+        if att:
+            files[a["file"]] = att.id
+            if att.kind == "document":
+                documents.append((att.id, conversation_id))
+        out.append({"id": att.id if att else None, "kind": att.kind if att else a["kind"], "name": a["name"]})
+    return out
+
+
 def import_conversations(parsed: list[dict], source: str = "import") -> dict:
     """Create Zenith conversations from normalized data. Messages are chained
     linearly (each is the previous one's child) to match the branching
     model's active-chain shape. Chats already imported (same title and
     messages) are skipped; each new one is tagged "imported" and with its
-    source."""
+    source. `documents` in the result lists (attachment id, chat id) for files
+    the caller should index."""
     import uuid as _uuid
 
     from app.db.storage import _conn
@@ -410,6 +433,7 @@ def import_conversations(parsed: list[dict], source: str = "import") -> dict:
     conversations = 0
     messages = 0
     skipped = 0
+    documents: list[tuple[str, str]] = []
     batch_id = _uuid.uuid4().hex[:12]
     seen = _seen_fingerprints()
     for conv in parsed:
@@ -420,18 +444,27 @@ def import_conversations(parsed: list[dict], source: str = "import") -> dict:
         seen.add(fp)
         title = (conv["title"] or "Imported chat")[:200]
         c = storage.create_conversation(title)
-        storage.set_conversation_tags(c["id"], ["imported", source])
+        storage.set_conversation_tags(c["id"], list(dict.fromkeys([*(conv.get("tags") or []), "imported", source])))
         with _conn() as conn:
             conn.execute("INSERT OR IGNORE INTO import_fingerprints (fingerprint, conversation_id, source, imported_at, batch_id)"
                          " VALUES (?, ?, ?, strftime('%s','now'), ?)", (fp, c["id"], source, batch_id))
+            if conv.get("created_at"):
+                conn.execute("UPDATE conversations SET created_at = ? WHERE id = ?", (conv["created_at"], c["id"]))
         prev_id = None
+        files: dict[str, str] = {}  # an archive's file path -> the new attachment id
         for m in conv["messages"]:
+            atts = _import_attachments(m.get("attachments") or [], c["id"], files, documents)
+            sources = [{**{k: v for k, v in s.items() if k != "file"}, **({"attachment_id": files[s["file"]]} if "file" in s else {})}
+                       for s in m.get("sources") or [] if "file" not in s or s["file"] in files]
             msg = storage.add_message(
-                c["id"], m["role"], m["content"],
+                c["id"], m["role"], m["content"], model=m.get("model"), attachments=atts, sources=sources,
                 parent_id=prev_id, created_at=m.get("created_at"),
             )
+            for a in atts:
+                if a["id"]:
+                    attachments.bind_to_message(a["id"], msg["id"])
             prev_id = msg["id"]
             messages += 1
         conversations += 1
     return {"conversations": conversations, "messages": messages, "skipped_duplicates": skipped,
-            "batch_id": batch_id if conversations else None}
+            "batch_id": batch_id if conversations else None, "documents": documents}

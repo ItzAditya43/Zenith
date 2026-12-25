@@ -135,6 +135,13 @@ function DocumentChip({ attachment: a }) {
     }
   };
 
+  if (!a.id) {
+    return (
+      <div className="doc-chip-wrap">
+        <span className="msg-attachment-chip" title="This file wasn't in the imported chat"><Icon name="paperclip" size={14} /> {a.name}</span>
+      </div>
+    );
+  }
   if (a.kind === "image") {
     return (
       <a

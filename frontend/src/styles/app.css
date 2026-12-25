@@ -6637,3 +6637,7 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .trash-text { cursor: default; overflow-wrap: anywhere; }
 .trash-text:hover { background: none; }
 .trash-modal .membrowser-foot .ui-select-trigger { min-width: 130px; height: 32px; font-size: var(--text-xs); }
+.header-download-panel { width: 300px; }
+.header-download-item { display: block; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--text-primary); font-size: var(--text-sm); }
+.header-download-item:hover { background: var(--bg-panel-raised); }
+.header-download-item span { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-tertiary); line-height: 1.4; }

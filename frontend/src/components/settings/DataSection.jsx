@@ -67,7 +67,7 @@ export default function DataSection() {
       <p className="settings-section-desc">
         Bring your history over from another tool, or move it between two Zenith
         instances — upload a ChatGPT or Claude <code>conversations.json</code>, an Open WebUI
-        chat export, an OpenAI-style message list (LM Studio, LibreChat, scripts), a Markdown
+        chat export, a Zenith chat archive (from a chat's download menu), an OpenAI-style message list (LM Studio, LibreChat, scripts), a Markdown
         transcript (Zenith's own export, or <code>## User</code> / <code>**You:**</code> style), or a
         <code> zenith-export.json</code> downloaded from "Export as JSON" above (on this
         machine or another one). A Zenith-to-Zenith import also re-creates projects
@@ -87,7 +87,7 @@ export default function DataSection() {
           {importing ? "Importing…" : "Choose a file"}
           <input
             type="file"
-            accept="application/json,.json,.md,.markdown,.txt,text/markdown,text/plain"
+            accept="application/json,application/zip,.json,.zip,.md,.markdown,.txt,text/markdown,text/plain"
             hidden
             disabled={importing}
             onChange={handleImport}

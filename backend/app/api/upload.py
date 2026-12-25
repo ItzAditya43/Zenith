@@ -74,18 +74,33 @@ async def undo_import(batch_id: str):
 
 @router.post("/import")
 async def import_history(file: UploadFile, preview: bool = False):
-    """Import a ChatGPT/Claude conversations.json, or a Zenith backup
-    produced by GET /api/export/json, into this instance. Auto-detects
-    which of the three it is from the JSON shape."""
+    """Import a ChatGPT/Claude conversations.json, a Zenith export from
+    GET /api/export/json, or a chat archive from GET /api/export/archive.
+    Which one it is comes from the file itself."""
     import json as _json
 
-    from app.services import import_service
+    from app.services import archive_service, import_service
 
     data = await file.read()
     if len(data) > MAX_FILE_BYTES:
         raise HTTPException(413, "File too large (200MB limit).")
-    text = data.decode("utf-8", errors="ignore")
     name = (file.filename or "").lower()
+    if data[:4] == b"PK\x03\x04":
+        try:
+            chats = await asyncio.to_thread(archive_service.parse, data)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if not chats:
+            raise HTTPException(400, "There are no messages in that archive.")
+        if preview:
+            return import_service.preview(chats, "zenith")
+        result = await asyncio.to_thread(import_service.import_conversations, chats, "zenith")
+        for att_id, cid in result.pop("documents"):
+            if att := att_service.get(att_id):
+                asyncio.create_task(_index_document(att, cid))
+        log.info("import_completed", source="zenith-archive", **result)
+        return result
+    text = data.decode("utf-8", errors="ignore")
     if name.endswith((".md", ".markdown", ".txt")):
         stem = (file.filename or "Imported chat").rsplit(".", 1)[0]
         normalized = import_service.parse_markdown(text, stem)
@@ -94,6 +109,7 @@ async def import_history(file: UploadFile, preview: bool = False):
         if preview:
             return import_service.preview(normalized, "markdown")
         result = import_service.import_conversations(normalized, "markdown")
+        result.pop("documents")
         log.info("import_completed", source="markdown", **result)
         return result
     try:
@@ -119,6 +135,7 @@ async def import_history(file: UploadFile, preview: bool = False):
     if preview:
         return import_service.preview(normalized, source)
     result = import_service.import_conversations(normalized, source)
+    result.pop("documents")
     log.info("import_completed", source=source, **result)
     return result
 

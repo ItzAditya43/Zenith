@@ -504,6 +504,7 @@ def delete_snippet(snippet_id: str) -> None:
 def _row_to_message(r: sqlite3.Row) -> dict:
     d = dict(r)
     d["attachments"] = json.loads(d["attachments"]) if d["attachments"] else []
+    d["sources"] = json.loads(d["sources"]) if d.get("sources") else []
     return d
 
 
@@ -714,6 +715,7 @@ def add_message(
     parent_id: str | None = None,
     created_at: float | None = None,
     speaker_persona_id: str | None = None,
+    sources: list[dict] | None = None,
 ) -> dict:
     mid = str(uuid.uuid4())
     now = created_at if created_at is not None else time.time()
@@ -721,10 +723,10 @@ def add_message(
         conn.execute(
             """INSERT INTO messages
                (id, conversation_id, role, content, model, route_role, route_reason,
-                attachments, created_at, parent_id, active, speaker_persona_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""",
+                attachments, created_at, parent_id, active, speaker_persona_id, sources)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
             (mid, conversation_id, role, content, model, route_role, route_reason,
-             json.dumps(attachments or []), now, parent_id, speaker_persona_id),
+             json.dumps(attachments or []), now, parent_id, speaker_persona_id, json.dumps(sources) if sources else None),
         )
         conn.execute(
             "UPDATE conversations SET updated_at = ? WHERE id = ?", (now, conversation_id)
@@ -733,7 +735,7 @@ def add_message(
         "id": mid, "conversation_id": conversation_id, "role": role, "content": content,
         "model": model, "route_role": route_role, "route_reason": route_reason,
         "attachments": attachments or [], "created_at": now, "parent_id": parent_id, "active": 1,
-        "speaker_persona_id": speaker_persona_id,
+        "speaker_persona_id": speaker_persona_id, "sources": sources or [],
     }
 
 

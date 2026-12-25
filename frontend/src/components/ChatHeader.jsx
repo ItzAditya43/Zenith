@@ -7,6 +7,24 @@ import ConversationStatePanel from "./ConversationStatePanel.jsx";
 import { openNotifications } from "../lib/uiEvents.js";
 
 /** The chat header toolbar, extracted from App.jsx. App owns all state; this is presentational. */
+const DOWNLOADS = [
+  ["Zenith archive", "The chat with its files and sources. Readable anywhere, and another Zenith can import it.", (id) => api.archiveUrl([id])],
+  ["PDF", "For reading or printing.", (id) => api.conversationPdfUrl(id)],
+  ["Markdown", "Plain text, without the files.", (id) => api.conversationMarkdownUrl(id)],
+];
+
+function DownloadMenu({ conversationId }) {
+  return (
+    <HeaderMore icon="file-text" label="Download this chat" panelClass="header-download-panel">
+      {DOWNLOADS.map(([label, hint, url]) => (
+        <a key={label} role="menuitem" className="header-download-item" href={url(conversationId)} download>
+          <strong>{label}</strong><span>{hint}</span>
+        </a>
+      ))}
+    </HeaderMore>
+  );
+}
+
 /** Secondary panels live behind one labelled "More" menu instead of a row of
  * fourteen unlabeled icons (which also overflowed the header on phones). */
 function HeaderMoreGroup({ label, children }) {
@@ -18,7 +36,7 @@ function HeaderMoreGroup({ label, children }) {
   );
 }
 
-function HeaderMore({ children }) {
+function HeaderMore({ children, icon = "grid", label = "More panels", panelClass = "" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -39,13 +57,13 @@ function HeaderMore({ children }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="More panels"
-        title="More panels"
+        aria-label={label}
+        title={label}
       >
-        <Icon name="grid" size={16} />
+        <Icon name={icon} size={16} />
       </button>
       {open && (
-        <div className="header-more-panel" role="menu" onClick={() => setOpen(false)}>
+        <div className={`header-more-panel ${panelClass}`} role="menu" onClick={() => setOpen(false)}>
           {children}
         </div>
       )}
@@ -329,15 +347,7 @@ export default function ChatHeader({
           </button>
         )}
         {!focusMode && activeId && messages.length > 0 && (
-          <a
-            className="icon-btn"
-            href={api.conversationPdfUrl(activeId)}
-            download
-            title="Download this conversation as a PDF"
-            aria-label="Download this conversation as a PDF"
-          >
-            <Icon name="file-text" size={16} />
-          </a>
+          <DownloadMenu conversationId={activeId} />
         )}
         {!focusMode && personas.length > 0 && groupPersonaIds.length < 2 && (
           <Select

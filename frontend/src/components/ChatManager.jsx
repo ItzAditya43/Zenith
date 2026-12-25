@@ -71,6 +71,12 @@ export default function ChatManager({ initialShow = "active", onClose, onChanged
       onChanged?.();
     } catch (e) { setError(e.message); }
   };
+  const download = () => {
+    const a = document.createElement("a");
+    a.href = api.archiveUrl([...sel]);
+    a.download = "";
+    a.click();
+  };
   const saveFilter = async () => {
     const name = await promptDialog({ title: "Save this filter", placeholder: "e.g. Work chats", confirmLabel: "Save" });
     if (!name) return;
@@ -125,6 +131,7 @@ export default function ChatManager({ initialShow = "active", onClose, onChanged
           {show === "archived"
             ? <button className="wf-btn" disabled={!sel.size} onClick={() => run("unarchive")}>Restore</button>
             : <button className="wf-btn" disabled={!sel.size} onClick={() => run("archive")}>Archive</button>}
+          <button className="wf-btn" disabled={!sel.size} title="One zip with the chats, their files and sources. Another Zenith can import it." onClick={download}>Export</button>
           <button className="wf-btn danger" disabled={!sel.size} onClick={() => run("delete")}>Delete</button>
         </div>
         {error && <div className="cstate-error" style={{ margin: "0 26px 10px" }}>{error}</div>}

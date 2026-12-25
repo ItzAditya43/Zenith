@@ -1185,6 +1185,13 @@ def _trash(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_trash_deleted ON trash (deleted_at)")
 
 
+def _message_sources(conn: sqlite3.Connection) -> None:
+    """The citations under a reply. They used to exist only in the open page."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(messages)")}
+    if "sources" not in cols:
+        conn.execute("ALTER TABLE messages ADD COLUMN sources TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1251,6 +1258,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (63, "today_and_learning", _today_and_learning),
     (64, "background_run_mode", _background_run_mode),
     (65, "trash", _trash),
+    (66, "message_sources", _message_sources),
 ]
 
 

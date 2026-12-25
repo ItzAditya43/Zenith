@@ -387,6 +387,8 @@ export const api = {
     }).then((r) => r.json()),
 
   exportUrl: (format: string) => `${BASE}/api/export/${format}`,
+  conversationMarkdownUrl: (conversationId: string) => `${BASE}/api/export/conversation/${conversationId}`,
+  archiveUrl: (conversationIds: string[]) => `${BASE}/api/export/archive?ids=${conversationIds.join(",")}`,
   conversationPdfUrl: (conversationId: string) => `${BASE}/api/export/${conversationId}/pdf`,
 
   // Full backup (DB + config.json + attachments), distinct from the data-only

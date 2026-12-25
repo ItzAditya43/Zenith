@@ -685,7 +685,7 @@ async def chat(body: ChatRequest, request: Request):
                 storage.add_message(
                     key, "assistant", full_text,
                     model=current_model, route_role=current_role, route_reason=current_reason,
-                    parent_id=assistant_parent_id,
+                    parent_id=assistant_parent_id, sources=web_sources,
                 )
                 try:
                     storage.record_usage_event(
@@ -912,7 +912,7 @@ async def _research_event_gen(body: ChatRequest, request: Request) -> AsyncItera
                 storage.add_message(
                     body.conversation_id, "assistant", full_text,
                     model=ev.get("model"), route_role=ev.get("role"), route_reason=ev.get("reason"),
-                    parent_id=ev.get("parent_id"),
+                    parent_id=ev.get("parent_id"), sources=collected_sources,
                 )
                 try:
                     from app.services import rag_service

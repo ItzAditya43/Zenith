@@ -123,7 +123,7 @@ async def _rerun(report_id: str) -> None:
                     full = (ev.get("full_text") or "").strip()
                     if full:
                         storage.add_message(cid, "assistant", full, model=ev.get("model"), route_role=ev.get("role"),
-                                            route_reason=ev.get("reason"), parent_id=ev.get("parent_id"))
+                                            route_reason=ev.get("reason"), parent_id=ev.get("parent_id"), sources=collected)
                 elif ev.get("type") == "error":
                     raise RuntimeError(ev.get("message") or "Research failed.")
         if not full:
