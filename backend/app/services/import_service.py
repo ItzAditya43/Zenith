@@ -22,7 +22,7 @@ from datetime import datetime
 
 from app.core.logging import get_logger
 from app.db import storage
-from app.services import attachments
+from app.services import attachments, tool_policy
 
 log = get_logger(__name__)
 
@@ -283,6 +283,11 @@ def import_zenith_backup(data: dict) -> dict:
         if not isinstance(proj, dict) or not proj.get("name"):
             continue
         new_proj = storage.create_project(proj["name"], workdir=proj.get("workdir"))
+        if proj.get("tool_policy"):
+            try:
+                storage.update_project(new_proj["id"], {"tool_policy": tool_policy.clean(proj["tool_policy"])})
+            except ValueError as exc:
+                log.warning("import.project_policy_skipped", error=str(exc))
         if proj.get("id"):
             project_id_map[proj["id"]] = new_proj["id"]
         projects += 1

@@ -143,8 +143,10 @@ async def _launch_session(conversation_id: str) -> dict:
 
     ws_url = None
     async with httpx.AsyncClient() as client:
-        for _ in range(40):  # up to ~10s for chromium to come up
+        for _ in range(120):  # up to ~30s: a first start on a slow or busy machine takes a while
             await asyncio.sleep(0.25)
+            if proc.returncode:
+                break  # it failed; waiting longer won't help
             try:
                 r = await client.get(f"http://127.0.0.1:{port}/json", timeout=1.0)
                 targets = r.json()
@@ -425,6 +427,22 @@ async def navigate(conversation_id: str, url: str, max_chars: int) -> str:
     session["url"] = url
     await _settle(session)
     return await snapshot(conversation_id, max_chars, f"Opened {url}")
+
+
+async def leave_if_not_on(conversation_id: str, domains: list[str]) -> str | None:
+    """Close a page that isn't on one of these sites and return its address.
+    A click or redirect can end up anywhere, so this runs after each step."""
+    from app.services import tool_policy
+
+    session = _browser_sessions.get(conversation_id)
+    if not session or not domains:
+        return None
+    url = str(await _eval(session, "location.href") or "")
+    if tool_policy.url_allowed(url, domains):
+        return None
+    await session["cdp"].send("Page.navigate", {"url": "about:blank"}, timeout=15)
+    session["url"] = "about:blank"
+    return url
 
 
 async def click(conversation_id: str, target: str, max_chars: int = 4000) -> str:

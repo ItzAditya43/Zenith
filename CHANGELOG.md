@@ -5,6 +5,7 @@
 ### Added
 - Trash: deleted chats (with their attachments), messages, notes, to-dos, events, memories and research reports can be put back for 30 days, or as long as you choose. Every delete offers Undo. Search looks inside deleted things too.
 - Chat archives: download a chat as one zip with its files and sources, readable without Zenith, and import it into another Zenith (Settings → Data). Manage chats exports several at once.
+- Agent limits per project: which other folders, commands and websites the agent may use there, and which kinds of action always ask or never happen. They hold in every autonomy mode, for helper agents and for background tasks. (Project settings → Agent limits.)
 
 ### Changed
 - "Forget everything" can be undone. Empty the trash to be rid of memories for good.

@@ -1192,6 +1192,13 @@ def _message_sources(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE messages ADD COLUMN sources TEXT")
 
 
+def _project_tool_policy(conn: sqlite3.Connection) -> None:
+    """A project's own limits on the agent's tools, as JSON (tool_policy.py)."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(projects)")}
+    if "tool_policy" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN tool_policy TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1259,6 +1266,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (64, "background_run_mode", _background_run_mode),
     (65, "trash", _trash),
     (66, "message_sources", _message_sources),
+    (67, "project_tool_policy", _project_tool_policy),
 ]
 
 

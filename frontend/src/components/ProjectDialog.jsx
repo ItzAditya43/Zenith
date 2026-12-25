@@ -2,8 +2,10 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { pickNativeDirectory } from "../lib/directoryPicker";
+import { fromPolicy, toPolicy } from "../lib/projectLimits.js";
 import Icon from "./Icon.jsx";
 import Select from "./Select.jsx";
+import ProjectLimits from "./ProjectLimits.jsx";
 
 const MODES = ["", "manual", "semi", "auto", "full", "plan"];
 
@@ -19,6 +21,7 @@ export default function ProjectDialog({ project, personas, onClose, onSaved }) {
     instructions: project.instructions || "",
     agent_mode: project.agent_mode || "",
   });
+  const [limits, setLimits] = useState(() => fromPolicy(project.tool_policy));
   const [error, setError] = useState(null);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -26,7 +29,7 @@ export default function ProjectDialog({ project, personas, onClose, onSaved }) {
     setError(null);
     try {
       const { agent_mode, ...fields } = form;
-      const updated = await api.updateProject(project.id, fields);
+      const updated = await api.updateProject(project.id, { ...fields, tool_policy: toPolicy(limits) });
       if ((agent_mode || null) !== (project.agent_mode || null)) await api.setProjectAgentMode(project.id, agent_mode || null);
       onSaved({ ...updated, agent_mode: agent_mode || null });
       onClose();
@@ -81,7 +84,8 @@ export default function ProjectDialog({ project, personas, onClose, onSaved }) {
               {MODES.map((m) => <option key={m} value={m}>{m || "Global default"}</option>)}
             </Select>
           </label>
-          {error && <p className="setting-hint" role="alert">{error}</p>}
+          <ProjectLimits value={limits} onChange={setLimits} folder={form.workdir} />
+          {error && <p className="setting-hint project-error" role="alert">{error}</p>}
           <div className="project-actions">
             <button className="settings-btn" onClick={onClose}>Cancel</button>
             <button className="settings-btn settings-btn-primary" onClick={save}>Save</button>

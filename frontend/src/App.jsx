@@ -1318,7 +1318,7 @@ export default function App() {
                 ? {
                     ...msg,
                     toolCalls: (msg.toolCalls || []).map((tc) =>
-                      tc.id === event.id ? { ...tc, status: "denied" } : tc
+                      tc.id === event.id ? { ...tc, status: event.why ? "refused" : "denied", why: event.why } : tc
                     ),
                   }
                 : msg

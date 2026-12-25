@@ -120,7 +120,14 @@ async def create_project(body: dict):
 
 @router.patch("/projects/{project_id}")
 async def update_project(project_id: str, body: dict):
-    """Edit a project's name, folder, default persona or instructions."""
+    """Edit a project's name, folder, default persona, instructions or the
+    agent's limits there (`tool_policy`, see tool_policy.py; null removes them)."""
+    if "tool_policy" in body:
+        from app.services import tool_policy
+        try:
+            body = {**body, "tool_policy": tool_policy.clean(body["tool_policy"])}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if body.get("persona_id"):
         from app.services import persona_service
         if not persona_service.get_persona(body["persona_id"]):

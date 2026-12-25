@@ -47,7 +47,7 @@ from typing import Any
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.storage import _conn
-from app.services import sandbox
+from app.services import sandbox, tool_policy
 from app.services.ollama_client import OllamaClient, OllamaError
 from app.services.router import ModelRouter, RouteDecision
 
@@ -1136,14 +1136,15 @@ async def _run_web_search(args: dict, max_chars: int) -> str:
     return "\n".join(lines)[:max_chars]
 
 
-async def _run_fetch_url(args: dict, max_chars: int) -> str:
+async def _run_fetch_url(args: dict, max_chars: int, domains: list[str] | None = None) -> str:
     from app.services import web_service
     url = args.get("url", "")
     if not url.strip():
         return "Error: no url given."
-    page = await web_service.fetch_url(url, allow_private=False)
+    page = await web_service.fetch_url(url, allow_private=False, domains=domains)
     if not page:
-        return f"Could not fetch {url} (unreachable, or a local/private address — those are blocked for model-initiated fetches)."
+        return (f"Could not fetch {url} (unreachable, or a local/private address — those are blocked for model-initiated fetches"
+                + (", or it redirects to a site this project doesn't allow" if domains else "") + ").")
     return f"[{page['title']}]\n{page['text']}"[:max_chars]
 
 
@@ -1316,9 +1317,20 @@ async def _run_desktop(tool: str, args: dict, conversation_id: str, max_chars: i
 
 async def _execute_tool(
     tool: str, args: dict, timeout: float, max_chars: int, workdir: str | None = None,
-    conversation_id: str | None = None,
+    conversation_id: str | None = None, domains: list[str] | None = None,
 ) -> str:
+    """`domains` limits the web tools to those sites (a project's rules)."""
     conversation_id = conversation_id or ""
+    if domains and tool.startswith("browser_") and tool != "browser_close":
+        from app.services import browser_service
+        result = await _execute_tool(tool, args, timeout, max_chars, workdir, conversation_id)
+        try:
+            left = await browser_service.leave_if_not_on(conversation_id, domains)
+        except Exception as exc:  # noqa: BLE001 — not knowing where the page is counts as not allowed
+            log.warning("agent.browser_site_check_failed", error=str(exc))
+            await browser_service.close_session(conversation_id)
+            return "Error: couldn't confirm the page is on a site this project allows, so the browser was closed."
+        return f"Error: that led to {left[:200]}, which isn't on a site this project allows, so the page was closed." if left else result
     if tool == "bash":
         return await _run_bash(args, timeout, max_chars, workdir)
     if tool == "read_file":
@@ -1336,7 +1348,7 @@ async def _execute_tool(
     if tool == "web_search":
         return await _run_web_search(args, max_chars)
     if tool == "fetch_url":
-        return await _run_fetch_url(args, max_chars)
+        return await _run_fetch_url(args, max_chars, domains)
     if tool == "git":
         return await _run_git(args, timeout, max_chars, workdir)
     if tool == "run_checks":
@@ -1568,10 +1580,15 @@ def _parse_step(raw: str) -> dict | None:
     return first
 
 
+def _refused_by_project(verdict: tool_policy.Verdict) -> str:
+    return f"Not allowed: {verdict.why} Don't try to get around it. Do the rest another way, or tell the user what you need."
+
+
 async def _run_subagent(
     task: str, conversation_id: str, workdir: str | None,
     mcp_tools: list[dict], mcp_by_name: dict, model: str,
     max_chars: int, cmd_timeout: float, parent_call_id: str,
+    policy: tool_policy.Policy | None = None,
 ) -> AsyncIterator[dict]:
     """A self-contained, unattended sub-loop: same tool set and JSON
     protocol as the main agent loop, but with no approval gates of its
@@ -1580,7 +1597,8 @@ async def _run_subagent(
     delegated task run without a prompt at every step. Every tool call it
     makes is still logged to the audit trail and streamed to the UI
     (tagged with the parent call's id) — nothing it does is invisible,
-    it just doesn't pause. Can't spawn further sub-agents, which bounds
+    it just doesn't pause, except where the project's own rules say to ask
+    (tool_policy.py); what they refuse is refused here too. Can't spawn further sub-agents, which bounds
     both the blast radius and the cost of a single delegation."""
     from app.services import mcp_service
 
@@ -1594,7 +1612,7 @@ async def _run_subagent(
         "Work autonomously — there's no user to ask for approval or clarification. "
         "When you're done, respond with a concise {\"final\": \"...\"} summary of what "
         "you did and what you found."
-    )
+    ) + tool_policy.describe(policy)
     loop_messages: list[dict] = [
         {"role": "system", "content": system},
         {"role": "user", "content": task},
@@ -1636,6 +1654,23 @@ async def _run_subagent(
         yield {"type": "tool_call", "id": call_id, "tool": tool, "args": args, "risk": risk,
                "diff": diff, "subagent_of": parent_call_id}
 
+        verdict = tool_policy.check(policy, tool, args, workdir)
+        refusal = _refused_by_project(verdict) if verdict and verdict.action == "block" else None
+        if verdict and verdict.action == "ask":
+            yield {"type": "tool_pending", "id": call_id, "tool": tool, "args": args, "risk": risk, "diff": diff,
+                   "why": verdict.why, "subagent_of": parent_call_id}
+            if not await _await_approval(call_id, float(settings.get("agent_approval_timeout_seconds", 600))):
+                refusal = "Tool call denied by the user. Try a different approach or give a final answer."
+            elif _rejected_hunks.pop(call_id, None):
+                refusal = "The user rejected parts of that edit. Make a smaller change or explain what you'd like to do."
+        if refusal:
+            _resolve_call(call_id, "denied", refusal)
+            yield {"type": "tool_denied", "id": call_id, "why": verdict.why if verdict and verdict.action == "block" else None,
+                   "subagent_of": parent_call_id}
+            loop_messages.append({"role": "assistant", "content": json.dumps(step)})
+            loop_messages.append({"role": "user", "content": refusal})
+            continue
+
         if tool in mcp_by_name:
             mcp_tool = mcp_by_name[tool]
             server = mcp_service.get_server(mcp_tool["server_id"])
@@ -1644,7 +1679,7 @@ async def _run_subagent(
                 if server else f"Error: MCP server '{mcp_tool['server_name']}' is no longer configured."
             )
         else:
-            result = await _execute_tool(tool, args, cmd_timeout, max_chars, workdir, conversation_id)
+            result = await _execute_tool(tool, args, cmd_timeout, max_chars, workdir, conversation_id, policy.domains if policy else None)
         _resolve_call(call_id, "executed", result)
         yield {"type": "tool_result", "id": call_id, "tool": tool, "result": result, "subagent_of": parent_call_id}
 
@@ -1687,6 +1722,7 @@ async def run_agent_turn(
     history = storage.get_messages(conversation_id)
     system_text, _sys_citations = await _build_system_context(conversation_id, user_text)
     workdir = effective_workdir(conversation_id, storage.get_conversation_workdir(conversation_id))
+    policy = tool_policy.load(conv)
 
     from app.services import mcp_service
     mcp_tools = await mcp_service.list_all_tools()
@@ -1727,7 +1763,7 @@ async def run_agent_turn(
         + ("there is no network access." if settings.get("agent_sandbox_network", "none") == "none"
            else "network access is available.")
         if sandbox.enabled() else ""
-    )
+    ) + tool_policy.describe(policy)
     trimmed_history = [
         {"role": m["role"], "content": m["content"]}
         for m in history[-int(settings.get("max_context_messages", 24)):]
@@ -1841,6 +1877,15 @@ async def run_agent_turn(
         label = await _target_name(tool, args, conversation_id)
         yield {"type": "tool_call", "id": call_id, "tool": tool, "args": args, "risk": risk, "diff": diff, "label": label}
 
+        verdict = tool_policy.check(policy, tool, args, workdir)
+        if verdict and verdict.action == "block":
+            refusal = _refused_by_project(verdict)
+            _resolve_call(call_id, "denied", refusal)
+            yield {"type": "tool_denied", "id": call_id, "why": verdict.why}
+            loop_messages.append({"role": "assistant", "content": json.dumps(step)})
+            loop_messages.append({"role": "user", "content": refusal})
+            continue
+
         needs_approval = effective_mode == "manual" or (effective_mode == "semi" and risk == "risky")
         why = None
         if effective_mode == "auto":
@@ -1851,6 +1896,8 @@ async def run_agent_turn(
                 log.warning("agent.autonomy_check_failed", tool=tool, error=str(exc))
                 why = "Zenith couldn't check whether this is safe to do alone."
             needs_approval = why is not None
+        if verdict:  # the project wants to be asked, whatever the mode
+            needs_approval, why = True, why or verdict.why
         if needs_approval:
             yield {"type": "tool_pending", "id": call_id, "tool": tool, "args": args, "risk": risk, "diff": diff, "why": why, "label": label}
             approved = await _await_approval(call_id, approval_timeout)
@@ -1882,7 +1929,7 @@ async def run_agent_turn(
                 summary = None
                 async for sub_event in _run_subagent(
                     task_desc, conversation_id, workdir, mcp_tools, mcp_by_name,
-                    decision.model, max_chars, cmd_timeout, call_id,
+                    decision.model, max_chars, cmd_timeout, call_id, policy,
                 ):
                     if sub_event["type"] == "subagent_done":
                         summary = sub_event["text"]
@@ -1897,7 +1944,7 @@ async def run_agent_turn(
                 if server else f"Error: MCP server '{mcp_tool['server_name']}' is no longer configured."
             )
         else:
-            result = await _execute_tool(tool, args, cmd_timeout, max_chars, workdir, conversation_id)
+            result = await _execute_tool(tool, args, cmd_timeout, max_chars, workdir, conversation_id, policy.domains if policy else None)
             # Quick checks on the file the agent just changed: syntax errors
             # and undefined names come back on the next step, not after a
             # full test run (see diagnostics.py).
@@ -1922,6 +1969,7 @@ async def run_agent_turn(
         # branch, so the run is reviewable (and revertable) in git history.
         if (tool in ("edit_file", "write_file") and workdir
                 and settings.get("agent_git_commits", False)
+                and not (policy and policy.rules.get("git"))
                 and not str(result).startswith("Error")):
             from pathlib import Path as _P
 

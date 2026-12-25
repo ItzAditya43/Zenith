@@ -51,6 +51,7 @@ class WebError(RuntimeError):
 # fetch_url(allow_private=...) sets it; every httpx client built by
 # _client() enforces it on each request, redirects included.
 _ALLOW_PRIVATE: contextvars.ContextVar[bool] = contextvars.ContextVar("zenith_allow_private", default=True)
+_ONLY_DOMAINS: contextvars.ContextVar[list[str]] = contextvars.ContextVar("only_domains", default=[])  # noqa: B039 — never mutated
 
 
 def _is_non_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -79,6 +80,9 @@ def host_is_non_public(host: str) -> bool:
 
 
 async def _guard_request(request: httpx.Request) -> None:
+    from app.services import tool_policy
+    if not tool_policy.url_allowed(str(request.url), _ONLY_DOMAINS.get()):
+        raise WebError(f"Blocked: {request.url.host} isn't one of the sites this project allows.")
     if _ALLOW_PRIVATE.get():
         return
     if await asyncio.to_thread(host_is_non_public, request.url.host):
@@ -292,7 +296,7 @@ def page_dates(soup, last_modified: str | None = None) -> dict[str, str | None]:
     return out
 
 
-async def fetch_url(url: str, allow_private: bool = True) -> dict[str, Any] | None:
+async def fetch_url(url: str, allow_private: bool = True, domains: list[str] | None = None) -> dict[str, Any] | None:
     """Fetch + extract readable text for one URL. Returns
     {"url", "title", "text"} or None on failure. Routes GitHub/Reddit
     through their APIs; everything else through generic HTML extraction.
@@ -301,13 +305,16 @@ async def fetch_url(url: str, allow_private: bool = True) -> dict[str, Any] | No
     Deep Research): a prompt-injected page could otherwise have it read
     http://127.0.0.1:8420/api/... (a trusted local client) or a LAN admin
     page, then leak the result in a follow-up request. URLs the user typed
-    keep working against localhost dev servers."""
+    keep working against localhost dev servers. `domains` limits every request,
+    redirects included, to those sites."""
     max_chars = int(settings.get("web_fetch_max_chars", 4000))
     token = _ALLOW_PRIVATE.set(allow_private or bool(settings.get("agent_fetch_allow_private", False)))
+    limit = _ONLY_DOMAINS.set(domains or [])
     try:
         return await _fetch_url(url, max_chars)
     finally:
         _ALLOW_PRIVATE.reset(token)
+        _ONLY_DOMAINS.reset(limit)
 
 
 async def _fetch_url(url: str, max_chars: int) -> dict[str, Any] | None:

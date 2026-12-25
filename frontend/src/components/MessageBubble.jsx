@@ -261,6 +261,7 @@ function ToolCallCard({ call, onApprove, onDeny, onRevert, onOpenFile }) {
             approving: "approving…",
             done: "done",
             denied: "denied",
+            refused: "not allowed here",
             reverted: "reverted",
           }[call.status] || call.status}
         </span>
@@ -286,6 +287,7 @@ function ToolCallCard({ call, onApprove, onDeny, onRevert, onOpenFile }) {
         </div>
       )}
 
+      {call.status === "refused" && <p className="setting-hint">{call.why}</p>}
       {call.status === "pending" && (call.why || call.label) && (
         <p className="setting-hint">{call.label ? `Target: ${call.label}. ` : ""}{call.why}</p>
       )}

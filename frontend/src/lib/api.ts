@@ -826,7 +826,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, workdir }),
     }).then((r) => r.json()),
-  updateProject: (id: string, fields: Record<string, string>) =>
+  updateProject: (id: string, fields: Record<string, unknown>) =>
     request(`/api/projects/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

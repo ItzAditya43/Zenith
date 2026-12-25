@@ -22,7 +22,7 @@ def research(fake_ollama, monkeypatch):
     async def search(query, max_results=None):
         return [{"url": "https://example.com/solar", "title": "Solar 2026", "snippet": "solar is cheap"}]
 
-    async def fetch(url, allow_private=True):
+    async def fetch(url, allow_private=True, domains=None):
         fetched.append((url, allow_private))
         if "dead" in url:
             return None
@@ -184,7 +184,7 @@ async def test_agent_fetch_url_uses_the_guard(monkeypatch):
 
     calls = []
 
-    async def fetch(url, allow_private=True):
+    async def fetch(url, allow_private=True, domains=None):
         calls.append(allow_private)
         return None
 

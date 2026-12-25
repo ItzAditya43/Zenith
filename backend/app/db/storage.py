@@ -364,11 +364,30 @@ def list_all_attachments() -> list[dict]:
         return [dict(r) for r in rows]
 
 
-_PROJECT_FIELDS = ("name", "workdir", "persona_id", "instructions")
+_PROJECT_FIELDS = ("name", "workdir", "persona_id", "instructions", "tool_policy")
+
+
+def _row_to_project(r: sqlite3.Row) -> dict:
+    d = dict(r)
+    if d.get("tool_policy"):
+        try:
+            d["tool_policy"] = json.loads(d["tool_policy"])
+        except ValueError:
+            pass  # left as text: tool_policy.load makes everything ask
+    return d
+
+
+def get_project(project_id: str) -> dict | None:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return _row_to_project(row) if row else None
 
 
 def update_project(project_id: str, fields: dict) -> dict | None:
+    """`tool_policy` must already be checked (tool_policy.clean)."""
     sets = {k: (v or None) for k, v in fields.items() if k in _PROJECT_FIELDS}
+    if sets.get("tool_policy"):
+        sets["tool_policy"] = json.dumps(sets["tool_policy"])
     if sets.get("name") is None:
         sets.pop("name", None)  # a project always keeps a name
     with _conn() as conn:
@@ -378,7 +397,7 @@ def update_project(project_id: str, fields: dict) -> dict | None:
                 (*sets.values(), project_id),
             )
         row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return dict(row) if row else None
+    return _row_to_project(row) if row else None
 
 
 def get_project_instructions(project_id: str | None) -> str | None:
@@ -391,7 +410,7 @@ def get_project_instructions(project_id: str | None) -> str | None:
 
 def list_projects() -> list[dict]:
     with _conn() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()]
+        return [_row_to_project(r) for r in conn.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()]
 
 
 def delete_project(project_id: str) -> None:

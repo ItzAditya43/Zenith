@@ -6641,3 +6641,17 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .header-download-item { display: block; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--text-primary); font-size: var(--text-sm); }
 .header-download-item:hover { background: var(--bg-panel-raised); }
 .header-download-item span { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--text-tertiary); line-height: 1.4; }
+
+/* Agent limits in the project dialog */
+.project-dialog { max-height: 90vh; overflow-y: auto; }
+.project-error { color: var(--signal-danger); }
+.project-limits { border: 1px solid var(--border-hairline); border-radius: 14px; }
+.project-limits-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px; font-size: var(--text-sm); color: var(--text-primary); text-align: left; }
+.project-limits-head em { margin-left: auto; font-style: normal; font-size: var(--text-xs); color: var(--text-tertiary); }
+.project-limits-body { display: grid; gap: var(--space-3); padding: 2px 14px 14px; }
+.project-limits-body .setting-hint { display: block; margin: 0; }
+.project-limits-add { justify-self: start; }
+.project-limits-rules { display: grid; gap: 6px; }
+.project-limits-rules > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--text-sm); color: var(--text-secondary); }
+.project-limits-rules .ui-select-trigger { width: 160px; justify-content: space-between; height: 32px; font-size: var(--text-xs); }
+.tool-call-status-refused { color: var(--signal-danger); }
