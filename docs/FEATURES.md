@@ -124,7 +124,7 @@ processes because Ollama doesn't serve those model types.
 | `app/services/orchestrator.py` | Ties one plain chat turn together: attachments → context → route → stream → persist |
 | `app/services/router.py` | Capability classification (keyword + embedding-based) and model registry |
 | `app/services/agent_service.py` | The agentic tool-use loop — bash, files (with diff-preview + undo), persistent shell sessions, browser automation, first-class git, run_checks, sub-agent delegation, MCP; plan-first mode; checkpoint/resume |
-| `app/services/browser_service.py` | Headless-Chromium browser automation over raw CDP (navigate/click/type/read) |
+| `app/services/browser_service.py` | Browser automation over CDP: numbered page snapshots, real input, headless or in a visible window |
 | `app/services/image_service.py` | Local Stable Diffusion (AUTOMATIC1111-compatible) image generation |
 | `app/services/import_service.py` | Ingest ChatGPT/Claude conversation exports |
 | `app/services/research_service.py` | Deep Research's web-only multi-step loop |
@@ -469,7 +469,7 @@ context alone:
 | `git` | **First-class git** — structured `status`/`diff`/`log`/`commit`/`branch` with parsed output, not raw git through `bash` |
 | `run_checks` | Run the project's configured test/lint command and report pass/fail + output, so the agent verifies its own edits |
 | `web_search` / `fetch_url` | Search the web / read a page's readable text |
-| `browser_navigate` / `browser_click` / `browser_type` / `browser_get_text` / `browser_close` | **Real browser automation** — drive a headless Chromium (raw CDP) through JS-rendered pages, SPAs, and forms that `fetch_url` can't handle |
+| `browser_navigate` / `browser_click` / `browser_type` / `browser_press` / `browser_scroll` / `browser_back` / `browser_snapshot` / `browser_get_text` / `browser_close` | **Real browser automation** — drive a headless Chromium (raw CDP) through JS-rendered pages, SPAs, and forms that `fetch_url` can't handle |
 | `spawn_subagent` | **Delegate** a self-contained task to a nested, unattended sub-agent that reports back a summary |
 | MCP tools | Anything advertised by a configured MCP server (see below) |
 
@@ -562,6 +562,49 @@ Other properties:
 - **Iteration cap**: 40 tool-call rounds by default (up to 200), after which
   the run checkpoints instead of just giving up.
 
+### Companion
+
+`frontend/src/components/companion/`, `app/api/companion.py`,
+`companion_*` commands in `desktop/src-tauri/src/main.rs`. Off by default
+(Settings → Companion). A small character that floats above every app in the
+desktop version. Click it, say what you want, and it works as a background
+task you can watch, answer or stop. Drag it anywhere; it remembers the spot.
+
+- **Characters:** six built in, or your own PNG, JPG, WebP or GIF, with an
+  optional picture per mood (resting, working, needs you, finished).
+- **How it works:** ask before every action (default), or on its own (below).
+- While it's on, closing the main window hides it and Zenith keeps running;
+  quit from the tray. Starting Zenith again brings the running one forward.
+
+### Working on its own
+
+`app/services/autonomy.py`; "On its own" in the autonomy setting, and the
+companion's checkbox. The agent carries a task through without stopping and
+asks only before steps that are hard to undo or act on your behalf:
+
+| Goes ahead | Asks first |
+|---|---|
+| Looking, opening apps and pages, clicking, scrolling, typing in ordinary fields and search boxes | Buttons and links named like send, post, buy, pay, delete, sign up, accept, install |
+| Editing files in the working folder (undoable), local git commits | Files outside the folder |
+| Terminal commands when the agent sandbox is on | Terminal commands without the sandbox; typing in a terminal |
+| Your configured check command | Enter in chat and mail apps; forms with long text, passwords or card details; connected tools set to ask |
+
+It judges by names on the screen and by window class. A button without a
+name asks; one with a misleading name can slip through. Watch it with
+anything important. It never says yes to a page's own "are you sure?" box.
+
+### Agent browser
+
+`app/services/browser_service.py`. The agent works web pages the way
+Playwright's agent mode does, over the same protocol (CDP), with the
+Chromium, Chrome, Brave or Edge you already have. Each page is read as a
+numbered list of its visible buttons, links and fields; the model answers
+with a number, the action is sent as real mouse and keyboard input, and the
+updated page comes back. Dropdowns, shadow DOM, pop-up boxes and links that
+open a new tab are handled. **Show its browser** (Settings → Companion) runs
+it in a window with its own kept profile, so you sign in to a site there
+once. It never uses your everyday browser profile.
+
 ### Desktop control
 
 `app/services/desktop_control.py`, `frontend/src/components/Quickbar.jsx`.
@@ -590,7 +633,8 @@ How it acts, most reliable first, so small models rarely guess pixels:
 
 Safety: looking (windows, screen, find) runs without asking in semi-auto;
 every action asks outside full-auto. Typing, keys and clicks are refused
-while a password manager (KeePassXC, Bitwarden, 1Password, …) has focus.
+while a password manager (KeePassXC, Bitwarden, 1Password, …) has focus,
+and on Zenith's own windows, so the agent can't press its own Allow button.
 Every call is in the audit log like any agent tool. Settings shows which
 methods work on this machine and has an **App accessibility** switch (the
 `toolkit-accessibility` setting screen readers use) so apps expose their
@@ -1215,7 +1259,7 @@ Grouped by area; see `app/core/config.py` for the authoritative list and
 | Web | `web_search_backend`, `searxng_url` | `duckduckgo`, `""` | `"searxng"` + a URL swaps in your own SearXNG instance instead of DDG's HTML scrape |
 | Web | `web_search_max_results`, `web_fetch_max_chars`, `web_fetch_timeout_seconds`, `web_fetch_max_urls_per_turn` | `5`, `4000`, `8`, `3` | Search/fetch limits |
 | Agent | `agent_enabled` | `False` | Master switch |
-| Agent | `agent_mode` | `manual` | `manual` \| `semi` \| `full` \| `plan` |
+| Agent | `agent_mode` | `manual` | `manual` \| `semi` \| `auto` \| `full` \| `plan` |
 | Agent | `agent_max_iterations` | `40` | Tool-call cap per turn (1–200); checkpoints at the cap |
 | Agent | `agent_subagent_max_iterations` | `8` | Step budget for a `spawn_subagent` delegation |
 | Agent | `agent_check_command`, `agent_auto_check`, `agent_check_timeout_seconds` | `""`, `False`, `180` | Test/lint command, run-after-every-edit toggle, its timeout |

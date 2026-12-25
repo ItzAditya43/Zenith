@@ -20,6 +20,7 @@ import VoiceSection from "./settings/VoiceSection.jsx";
 import DataSection from "./settings/DataSection.jsx";
 import FoldersSection from "./settings/FoldersSection.jsx";
 import SchedulesSection from "./settings/SchedulesSection.jsx";
+import CompanionSection from "./settings/CompanionSection.jsx";
 import AutomationSection from "./settings/AutomationSection.jsx";
 import AboutSection from "./settings/AboutSection.jsx";
 import { confirmDialog } from "../lib/dialogs.js";
@@ -1239,6 +1240,7 @@ export default function SettingsPanel({
             {activeSection === "folders" && <FoldersSection />}
 
             {activeSection === "schedules" && <SchedulesSection />}
+            {activeSection === "companion" && <CompanionSection />}
 
             {activeSection === "automation" && <AutomationSection />}
 

@@ -16,9 +16,10 @@
 //      tray's "Check for Updates…". When there's a new version it asks;
 //      on yes it downloads, verifies the signature, installs and restarts.
 //   7. The desktop popout (Quickbar) — see create_quickbar().
-//
-// This is a reference scaffold — it has NOT been compiled in the environment
-// it was written in (no Rust toolchain there). Build per DESKTOP.md.
+//   8. The companion: a small always-on-top character that can be used from
+//      any app — see companion_show(). While it's on, closing the main
+//      window only hides it, so the companion and background tasks go on.
+//   9. One instance: starting Zenith again brings the running one forward.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -31,6 +32,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 // Holds the running backend child so we can kill it on exit.
@@ -125,6 +127,98 @@ fn toggle_quickbar(app: &tauri::AppHandle) {
     }
 }
 
+// --- Companion (frontend route #/companion) ---------------------------------
+
+const COMPANION: &str = "companion";
+
+// Whether the companion is on, so closing the main window knows to hide.
+struct CompanionOn(AtomicBool);
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Turn the floating companion on or off (Settings → Companion, and once at
+/// startup from the saved setting).
+#[tauri::command]
+async fn companion_show(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    app.state::<CompanionOn>().0.store(on, Ordering::Relaxed);
+    let open = app.get_webview_window(COMPANION);
+    if !on {
+        if let Some(w) = open {
+            w.destroy().map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    if open.is_some() {
+        return Ok(());
+    }
+    let builder = WebviewWindowBuilder::new(&app, COMPANION, WebviewUrl::App("index.html#/companion".into()))
+        .title("Zenith Companion")
+        .inner_size(128.0, 136.0)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Resize the companion keeping its bottom-right corner where it is, so the
+/// panel grows out of the character. `right`/`bottom` move that corner
+/// (remembered from the last time it was dragged); without them and without
+/// a position yet, it goes to the corner of the screen. Always kept on screen.
+#[tauri::command]
+fn companion_frame(window: tauri::WebviewWindow, width: f64, height: f64, right: Option<i32>, bottom: Option<i32>) -> Result<(), String> {
+    if window.label() != COMPANION {
+        return Err("only for the companion".into());
+    }
+    let err = |e: tauri::Error| e.to_string();
+    let scale = window.scale_factor().map_err(err)?;
+    let (w, h) = ((width.clamp(80.0, 600.0) * scale) as i32, (height.clamp(80.0, 800.0) * scale) as i32);
+    let pos = window.outer_position().map_err(err)?;
+    let size = window.outer_size().map_err(err)?;
+    let mut r = right.unwrap_or(pos.x + size.width as i32);
+    let mut b = bottom.unwrap_or(pos.y + size.height as i32);
+    let screens = window.available_monitors().map_err(err)?;
+    let holds = |x: i32, y: i32| {
+        screens.iter().find(|m| {
+            let (p, s) = (m.position(), m.size());
+            x > p.x && x <= p.x + s.width as i32 && y > p.y && y <= p.y + s.height as i32
+        })
+    };
+    // A remembered spot on a monitor that's gone: back to the corner.
+    let screen = match holds(r, b).or(screens.first()) {
+        Some(m) => m,
+        None => return Err("no screen".into()),
+    };
+    let (p, s) = (screen.position(), screen.size());
+    if holds(r, b).is_none() {
+        r = p.x + s.width as i32 - 24;
+        b = p.y + s.height as i32 - 24;
+    }
+    let x = (r - w).max(p.x);
+    let y = (b - h).max(p.y);
+    window.set_size(tauri::PhysicalSize::new(w as u32, h as u32)).map_err(err)?;
+    window.set_position(tauri::PhysicalPosition::new(x, y)).map_err(err)?;
+    Ok(())
+}
+
+/// The companion's "Open chat".
+#[tauri::command]
+fn open_main(app: tauri::AppHandle) {
+    show_main(&app);
+}
+
 // Updates come from GitHub Releases (latest.json, signed with the key in
 // DESKTOP.md). `interactive` = the tray item: say "up to date" or show the
 // error. The quiet startup check only speaks up when there's an update.
@@ -191,13 +285,16 @@ fn check_for_updates(app: tauri::AppHandle, interactive: bool) {
 
 fn main() {
     tauri::Builder::default()
+        // First, so a second start hands over before doing anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .manage(Backend(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![capture_screenshot])
+        .manage(CompanionOn(AtomicBool::new(false)))
+        .invoke_handler(tauri::generate_handler![capture_screenshot, companion_show, companion_frame, open_main])
         .setup(|app| {
             #[cfg(target_os = "linux")]
             if let Some(w) = app.get_webview_window("main") {
@@ -285,12 +382,28 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                if let Some(child) = window.state::<Backend>().0.lock().unwrap().take() {
-                    let _ = child.kill();
+            // Only the main window decides: closing it quits, or hides it
+            // while the companion is on. (Closing any window used to stop
+            // the backend.)
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<CompanionOn>().0.load(Ordering::Relaxed) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
+                    window.app_handle().exit(0);
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Zenith");
+        .build(tauri::generate_context!())
+        .expect("error while starting Zenith")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(child) = app.state::<Backend>().0.lock().unwrap().take() {
+                    let _ = child.kill();
+                }
+            }
+        });
 }

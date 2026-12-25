@@ -1,21 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { TOOL_LABEL, toolDetail } from "../lib/toolLabels.js";
 import Icon from "./Icon.jsx";
 
 const CONV_KEY = "zenith-quickbar-conversation";
-
-function summarize(tool, args) {
-  const a = args || {};
-  const v = a.text ?? a.keys ?? a.target ?? a.window ?? a.query ?? a.question ?? a.workspace ?? a.command ?? a.path ?? a.url ?? "";
-  return typeof v === "string" ? v : JSON.stringify(v);
-}
-
-const LABEL = {
-  desktop_windows: "Look at open windows", desktop_focus: "Focus window", desktop_open: "Open",
-  desktop_workspace: "Switch workspace", desktop_move_window: "Move window", desktop_type: "Type",
-  desktop_keys: "Press keys", desktop_screen: "Look at the screen", desktop_find: "Find on screen",
-  desktop_click: "Click target",
-};
 
 async function hideBar() {
   try {
@@ -113,7 +101,7 @@ export default function Quickbar() {
           if (ev.type === "tool_call" || ev.type === "tool_pending") {
             setSteps((s) => {
               const rest = s.filter((x) => x.id !== ev.id);
-              return [...rest, { id: ev.id, tool: ev.tool, args: ev.args, status: ev.type === "tool_pending" ? "pending" : "running" }];
+              return [...rest, { id: ev.id, tool: ev.tool, args: ev.args, label: ev.label, why: ev.why, status: ev.type === "tool_pending" ? "pending" : "running" }];
             });
           } else if (ev.type === "tool_result") {
             setSteps((s) => s.map((x) => (x.id === ev.id ? { ...x, status: "done", result: ev.result } : x)));
@@ -202,7 +190,8 @@ export default function Quickbar() {
                 {s.status === "done" ? <Icon name="check" size={12} /> : s.status === "denied" ? <Icon name="x" size={12} /> : s.status === "pending" ? "?" : <span className="attach-spinner" />}
               </span>
               <span className="qb-step-text">
-                <strong>{LABEL[s.tool] || s.tool}</strong> {summarize(s.tool, s.args) && <span className="qb-arg">{summarize(s.tool, s.args).slice(0, 120)}</span>}
+                <strong>{TOOL_LABEL[s.tool] || s.tool}</strong> {toolDetail(s.args, s.label) && <span className="qb-arg">{toolDetail(s.args, s.label).slice(0, 120)}</span>}
+                {s.status === "pending" && s.why && <span className="qb-result">{s.why}</span>}
                 {s.status === "done" && s.result && <span className="qb-result">{String(s.result).split("\n")[0].slice(0, 140)}</span>}
               </span>
               {s.status === "pending" && (

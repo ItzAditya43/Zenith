@@ -716,7 +716,7 @@ export default function Composer({
           )}
           {mode === "agent" && (
             <span title="Undo reverts file edits, not commands.">
-              {runFlags.agentMode === "semi" ? "semi-auto" : runFlags.agentMode === "plan" ? "plan-first" : runFlags.agentMode}
+              {runFlags.agentMode === "semi" ? "semi-auto" : runFlags.agentMode === "auto" ? "on its own" : runFlags.agentMode === "plan" ? "plan-first" : runFlags.agentMode}
               {runFlags.sandbox ? " · sandbox ◉" : " · no sandbox"}
             </span>
           )}

@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -69,6 +71,7 @@ class BackgroundCreate(BaseModel):
     conversation_id: str = Field(min_length=1, max_length=80)
     prompt: str = Field(min_length=1, max_length=20000)
     model: str | None = Field(default=None, max_length=200)
+    mode: Literal["manual", "semi", "auto", "full", "plan"] | None = None  # None = the chat's usual autonomy
 
 
 @router.post("/background")
@@ -79,7 +82,7 @@ async def queue_background_run(body: BackgroundCreate):
     if not bool(settings.get("agent_enabled", False)):
         raise HTTPException(400, "Turn on agent tools in Settings first.")
     try:
-        return background_runs.enqueue(body.conversation_id, body.prompt, body.model)
+        return background_runs.enqueue(body.conversation_id, body.prompt, body.model, body.mode)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

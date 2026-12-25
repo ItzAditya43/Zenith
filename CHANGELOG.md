@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+- Companion (Settings → Companion): a character that floats over your desktop. Click it from any app and tell it what to do. Pick one of six or use your own picture, with a different one per mood if you like.
+- "On its own" autonomy: the agent carries a task through and stops only before risky steps such as sending, buying, deleting, passwords and terminal commands, and says why it's asking.
+- The agent's browser reads pages as a numbered list of buttons and fields and uses real mouse and keyboard input, which works on far more sites. It can also scroll, go back, press keys and choose from dropdowns, and can run in a window you watch and stay signed in to.
+- Scrolling and waiting in desktop control.
+
+### Changed
+- Approvals name what will be clicked instead of showing its number.
+- Text on screens, pages and in files is marked as information, so it can't give the agent instructions as easily.
+- Starting Zenith twice brings the running one forward.
+
+### Fixed
+- The agent could click or type in Zenith's own windows, including its approval buttons. It now can't, in any mode.
+- Closing any Zenith window stopped its backend.
+
 ## [1.3.0] — 2026-12-25
 
 ### Added

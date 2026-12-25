@@ -91,6 +91,7 @@ export const SECTIONS = [
   { id: "memory", group: "You", label: "Memory & persona", icon: "layers" },
   { id: "personas", group: "You", label: "Personas", icon: "masks" },
   { id: "agent", group: "Agent", label: "Agent tools", icon: "bot" },
+  { id: "companion", group: "Agent", label: "Companion", icon: "message-circle" },
   { id: "skills", group: "Agent", label: "Skills", icon: "bolt" },
   { id: "email", group: "You", label: "Email", icon: "at-sign" },
   { id: "sync", group: "Data & privacy", label: "Sync", icon: "share" },

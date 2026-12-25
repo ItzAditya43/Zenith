@@ -16,6 +16,7 @@ from app.api import (
     backup,
     batch,
     chat,
+    companion,
     desktop,
     digest,
     documents,
@@ -380,3 +381,4 @@ app.include_router(desktop.router)
 app.include_router(workflows.router)
 app.include_router(feedback.router)
 app.include_router(today.router)
+app.include_router(companion.router)

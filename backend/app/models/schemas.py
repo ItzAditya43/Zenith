@@ -103,7 +103,12 @@ class ConfigPatch(StrictModel):
     web_fetch_timeout_seconds: int | None = Field(default=None, ge=2, le=60)
     web_fetch_max_urls_per_turn: int | None = Field(default=None, ge=0, le=10)
     agent_enabled: bool | None = None
-    agent_mode: Literal["manual", "semi", "full", "plan"] | None = None
+    agent_mode: Literal["manual", "semi", "auto", "full", "plan"] | None = None
+    agent_browser_visible: bool | None = None
+    companion_enabled: bool | None = None
+    companion_avatar: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,30}$")
+    companion_name: str | None = Field(default=None, max_length=30)
+    companion_mode: Literal["manual", "auto"] | None = None
     agent_max_iterations: int | None = Field(default=None, ge=1, le=200)
     agent_command_timeout_seconds: int | None = Field(default=None, ge=5, le=600)
     agent_output_max_chars: int | None = Field(default=None, ge=500, le=20_000)

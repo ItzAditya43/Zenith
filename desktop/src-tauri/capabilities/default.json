@@ -2,7 +2,11 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Core permissions plus spawning the bundled backend sidecar.",
-  "windows": ["main", "quickbar"],
+  "windows": [
+    "main",
+    "quickbar",
+    "companion"
+  ],
   "permissions": [
     "core:default",
     "shell:default",
@@ -10,13 +14,24 @@
     "core:window:allow-hide",
     "core:window:allow-show",
     "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
     {
       "identifier": "shell:allow-execute",
-      "allow": [{ "name": "binaries/zenith-backend", "sidecar": true }]
+      "allow": [
+        {
+          "name": "binaries/zenith-backend",
+          "sidecar": true
+        }
+      ]
     },
     {
       "identifier": "shell:allow-spawn",
-      "allow": [{ "name": "binaries/zenith-backend", "sidecar": true }]
+      "allow": [
+        {
+          "name": "binaries/zenith-backend",
+          "sidecar": true
+        }
+      ]
     }
   ]
 }

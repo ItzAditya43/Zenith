@@ -144,8 +144,8 @@ async def set_project_agent_mode(project_id: str, body: dict):
     """Per-project autonomy override for agent mode — None/omitted falls
     back to the global `agent_mode` setting (see agent_service.py)."""
     mode = body.get("agent_mode")
-    if mode is not None and mode not in ("manual", "semi", "full", "plan"):
-        raise HTTPException(422, "agent_mode must be one of manual/semi/full/plan, or null.")
+    if mode is not None and mode not in ("manual", "semi", "auto", "full", "plan"):
+        raise HTTPException(422, "agent_mode must be one of manual/semi/auto/full/plan, or null.")
     storage.set_project_agent_mode(project_id, mode)
     return {"ok": True}
 

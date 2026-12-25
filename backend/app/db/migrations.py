@@ -1168,6 +1168,13 @@ def _today_and_learning(conn: sqlite3.Connection) -> None:
         """
     )
 
+
+def _background_run_mode(conn: sqlite3.Connection) -> None:
+    """Autonomy chosen for one background task (NULL = the chat's usual)."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(background_runs)")}
+    if "mode" not in cols:
+        conn.execute("ALTER TABLE background_runs ADD COLUMN mode TEXT")
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1232,6 +1239,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (61, "todo_priority_project_note_versions", _todo_priority_project_note_versions),
     (62, "import_batches", _import_batches),
     (63, "today_and_learning", _today_and_learning),
+    (64, "background_run_mode", _background_run_mode),
 ]
 
 

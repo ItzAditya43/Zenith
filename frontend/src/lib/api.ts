@@ -599,6 +599,17 @@ export const api = {
       method: "DELETE",
     }).then((r) => r.json()),
 
+  companion: () => request("/api/companion").then((r) => r.json()),
+  askCompanion: (prompt: string) =>
+    request("/api/companion/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) }).then((r) => r.json()),
+  pinCompanion: () => request("/api/companion/pin", { method: "POST" }),
+  companionPicture: (state: string) => request(`/api/companion/avatar/${state}`).then((r) => r.blob()),
+  uploadCompanionPicture: (file: File, state: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request(`/api/companion/avatar?state=${state}`, { method: "PUT", body: form }).then((r) => r.json());
+  },
+  removeCompanionPicture: (state: string) => request(`/api/companion/avatar/${state}`, { method: "DELETE" }),
   today: () => request("/api/today").then((r) => r.json()),
   dismissToday: (key: string) =>
     request("/api/today/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) }),

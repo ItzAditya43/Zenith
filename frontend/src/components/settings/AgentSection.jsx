@@ -77,12 +77,15 @@ export default function AgentSection() {
         >
           <option value="manual">Manual — approve every action</option>
           <option value="semi">Semi-auto — auto-run reads, confirm writes</option>
+          <option value="auto">On its own — asks only for risky steps</option>
           <option value="full">Full-auto — no confirmation</option>
           <option value="plan">Plan-first — approve a plan, then it runs unattended</option>
         </Select>
         <span className="setting-hint">
           {config?.agent_mode === "full"
             ? "Nothing pauses for approval. Only as safe as your prompts."
+            : config?.agent_mode === "auto"
+            ? "Works through the task alone. Asks before sending, buying, deleting, passwords, files outside the folder, and terminal commands (unless the sandbox is on)."
             : config?.agent_mode === "semi"
             ? "Read-only calls (read/list/search) run immediately; writes and shell commands with side effects still ask first."
             : config?.agent_mode === "plan"

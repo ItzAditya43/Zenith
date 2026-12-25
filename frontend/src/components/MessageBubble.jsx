@@ -279,6 +279,9 @@ function ToolCallCard({ call, onApprove, onDeny, onRevert, onOpenFile }) {
         </div>
       )}
 
+      {call.status === "pending" && (call.why || call.label) && (
+        <p className="setting-hint">{call.label ? `Target: ${call.label}. ` : ""}{call.why}</p>
+      )}
       {call.status === "pending" && NO_UNDO_TOOLS.has(call.tool) && (
         <p className="tool-call-no-undo">Commands can&apos;t be undone once they run. Undo only covers file edits.</p>
       )}

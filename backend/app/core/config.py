@@ -203,7 +203,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "trace_retention_days": 30,  # per-turn traces (trace_service) older than this are pruned
     # --- Agent tool use (bash/files/web) ---
     "agent_enabled": False,          # master switch — off until you opt in
-    "agent_mode": "manual",          # "manual" | "semi" | "full"
+    "agent_mode": "manual",          # "manual" | "semi" | "auto" | "full" | "plan"
+    "agent_browser_visible": False,  # agent browser: a real window with its own kept profile, instead of headless
+    # The floating companion on the desktop (see api/companion.py).
+    "companion_enabled": False,
+    "companion_avatar": "zen",       # a built-in character, or "custom" for your own picture
+    "companion_name": "Zen",
+    "companion_conversation_id": "",
+    "companion_mode": "manual",      # "manual": asks before each action · "auto": works alone, asks for the risky ones
     "agent_background_concurrency": 1,
     "agent_type_check": False,        # after each edit, run the project's type checker and feed errors back
     "agent_type_check_rounds": 3,     # at most this many type-check rounds per agent run  # background tasks running at once (never two in one chat)

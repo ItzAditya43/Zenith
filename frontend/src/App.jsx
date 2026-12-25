@@ -19,6 +19,7 @@ import ChatHeader from "./components/ChatHeader.jsx";
 import DialogHost from "./components/DialogHost.jsx";
 import { confirmDialog, promptDialog } from "./lib/dialogs.js";
 import { SpeechQueue } from "./lib/speech";
+import { showCompanion } from "./lib/companion.js";
 
 // Overlay panels load on first open instead of with the app: they were ~half
 // of the startup bundle and most sessions never open most of them. Each gets
@@ -137,8 +138,13 @@ export default function App() {
   const [researchOpen, setResearchOpen] = useState(false);
   const [researchPlanFirst, setResearchPlanFirst] = useState(true);
   useEffect(() => {
-    api.getConfig().then((c) => setResearchPlanFirst(c.research_plan_first !== false)).catch(() => {});
-    const on = (e) => e.detail && "research_plan_first" in e.detail && setResearchPlanFirst(e.detail.research_plan_first !== false);
+    const apply = (c) => {
+      if (!c) return;
+      if ("research_plan_first" in c) setResearchPlanFirst(c.research_plan_first !== false);
+      if ("companion_enabled" in c) showCompanion(!!c.companion_enabled).catch(() => {});
+    };
+    api.getConfig().then(apply).catch(() => {});
+    const on = (e) => apply(e.detail);
     window.addEventListener("zenith:config-changed", on);
     return () => window.removeEventListener("zenith:config-changed", on);
   }, []);
@@ -1221,7 +1227,7 @@ export default function App() {
                     ...msg,
                     toolCalls: [
                       ...(msg.toolCalls || []),
-                      { id: event.id, tool: event.tool, args: event.args, risk: event.risk, diff: event.diff, status: "running" },
+                      { id: event.id, tool: event.tool, args: event.args, risk: event.risk, diff: event.diff, label: event.label, status: "running" },
                     ],
                   }
                 : msg
@@ -1239,7 +1245,7 @@ export default function App() {
                 ? {
                     ...msg,
                     toolCalls: (msg.toolCalls || []).map((tc) =>
-                      tc.id === event.id ? { ...tc, status: "pending" } : tc
+                      tc.id === event.id ? { ...tc, status: "pending", why: event.why } : tc
                     ),
                   }
                 : msg

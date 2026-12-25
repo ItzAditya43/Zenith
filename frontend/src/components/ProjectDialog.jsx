@@ -5,7 +5,7 @@ import { pickNativeDirectory } from "../lib/directoryPicker";
 import Icon from "./Icon.jsx";
 import Select from "./Select.jsx";
 
-const MODES = ["", "manual", "semi", "full", "plan"];
+const MODES = ["", "manual", "semi", "auto", "full", "plan"];
 
 /** Project as a workspace: its folder, default persona for new chats,
  * standing instructions, and agent autonomy. Memories tagged to the

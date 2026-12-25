@@ -26,6 +26,7 @@ import "./styles/app.css";
 import App from "./App.jsx";
 import SharedConversationView from "./components/SharedConversationView.jsx";
 import Quickbar from "./components/Quickbar.jsx";
+import Companion from "./components/companion/Companion.jsx";
 
 // No router dependency for one route: a share link is just a hash the
 // backend never sees (#/share/<token>), so a plain string check is all
@@ -38,6 +39,8 @@ createRoot(document.getElementById("root")).render(
       <SharedConversationView token={shareMatch[1]} />
     ) : window.location.hash === "#/quickbar" ? (
       <Quickbar />
+    ) : window.location.hash === "#/companion" ? (
+      <Companion />
     ) : (
       <App />
     )}

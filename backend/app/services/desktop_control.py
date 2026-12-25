@@ -49,6 +49,14 @@ BLOCKED_CLASSES = re.compile(
     re.I,
 )
 MAX_TARGETS = 40
+# Zenith's own windows: the agent must not be able to press its own Approve
+# button or change its own settings.
+OWN_CLASSES = re.compile(r"^(dev\.)?zenith(\.desktop|-desktop)?$", re.I)
+_BROWSERS = re.compile(r"brave|chrom|firefox|zen|edge|vivaldi|opera", re.I)
+
+
+def _is_own(cls: str, title: str) -> bool:
+    return bool(OWN_CLASSES.match(cls or "")) or bool(_BROWSERS.search(cls or "") and re.match(r"Zenith( —| -|$)", title or ""))
 
 
 class DesktopError(RuntimeError):
@@ -141,17 +149,70 @@ async def focus(query: str) -> str:
     return f"Focused {w['class']} — {w['title'][:80]}"
 
 
-async def _focused_class() -> str:
+async def focused() -> tuple[str, str]:
+    """(class, title) of the focused window, or empty strings."""
     try:
-        return str((await _hypr_json("activewindow") or {}).get("class") or "")
+        w = await _hypr_json("activewindow") or {}
     except DesktopError:
-        return ""
+        return "", ""
+    return str(w.get("class") or ""), str(w.get("title") or "")
 
 
 async def _guard_input() -> None:
-    cls = await _focused_class()
+    cls, title = await focused()
     if BLOCKED_CLASSES.search(cls):
         raise DesktopError(f"Refused: the focused window ({cls}) is a password manager.")
+    if _is_own(cls, title):
+        raise DesktopError("Refused: Zenith's own window has focus. Focus the app you want to work in first (desktop_focus).")
+
+
+async def _guard_point(x: int, y: int) -> None:
+    """Refuse clicks that would land on a password manager or on Zenith
+    itself, whichever window has focus."""
+    if not status()["hyprland"]:
+        return
+    monitors = await _hypr_json("monitors") or []
+    shown = {(m.get(k) or {}).get("id") for m in monitors for k in ("activeWorkspace", "specialWorkspace")}
+    for c in await _hypr_json("clients") or []:
+        at, size = c.get("at"), c.get("size")
+        ws = (c.get("workspace") or {}).get("id")
+        if not at or not size or c.get("hidden") or not (c.get("pinned") or ws is None or ws in shown):
+            continue
+        if at[0] <= x < at[0] + size[0] and at[1] <= y < at[1] + size[1]:
+            if BLOCKED_CLASSES.search(c.get("class", "")):
+                raise DesktopError("Refused: a password manager is there.")
+            if _is_own(c.get("class", ""), c.get("title", "")):
+                raise DesktopError("Refused: Zenith's own window is there. Move to the app you want to work in.")
+
+
+def target_label(conversation_id: str, n: object) -> str:
+    """Name of a numbered target from the last desktop_find."""
+    entry = _targets.get(conversation_id)
+    try:
+        want = int(n)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return ""
+    return next((t.label for t in entry[1] if t.n == want), "") if entry else ""
+
+
+async def scroll(direction: str = "down", amount: int = 3) -> str:
+    d = direction.strip().lower()
+    if d not in ("up", "down"):
+        raise DesktopError("Scroll up or down.")
+    if not _have("ydotool"):
+        raise DesktopError("Scrolling needs `ydotool`.")
+    await _guard_input()
+    ticks = max(1, min(20, int(amount or 3)))
+    code, _, err = await _run("ydotool", "mousemove", "--wheel", "--", "0", str(ticks if d == "up" else -ticks))
+    if code != 0:
+        raise DesktopError(err.strip() or "scrolling failed")
+    return f"Scrolled {d}"
+
+
+async def wait(seconds: float = 2) -> str:
+    s = max(0.2, min(15.0, float(seconds or 2)))
+    await asyncio.sleep(s)
+    return f"Waited {s:g} seconds"
 
 
 def _desktop_entries() -> list[tuple[str, str, str]]:
@@ -306,8 +367,9 @@ async def describe_screen(question: str = "") -> str:
     installed = await registry.models()
     model = ModelRouter(registry=registry)._match_capability("vision", installed)  # noqa: SLF001
     if not model:
-        raise DesktopError("No vision model installed. Pull one (e.g. qwen2.5vl) to let the agent see the screen.")
+        raise DesktopError("No model that can see images. Connect an API in Settings → Providers, or pull a local one (e.g. qwen2.5vl).")
     q = question.strip() or "Describe what is on this screen: which app and window, the main content, and the buttons or fields a user could interact with."
+    q += "\n\nAnswer from what is visible. Quote button and field names exactly. If something isn't on the screen, say so."
     text = await OllamaClient().chat(model, [{"role": "user", "content": q}], images_b64=[base64.b64encode(png).decode()])
     return text.strip()[:4000] or "(the vision model returned nothing)"
 
@@ -509,7 +571,8 @@ async def click(conversation_id: str, n: int, double: bool = False) -> str:
     t = next((x for x in entry[1] if x.n == int(n)), None)
     if t is None:
         raise DesktopError(f"There's no target [{n}].")
-    await _guard_input()
+    if t.box:
+        await _guard_point(t.box[0] + t.box[2] // 2, t.box[1] + t.box[3] // 2)
     if t.source == "a11y" and t.ref is not None and not double:
         if await _atspi_act(t.ref):  # type: ignore[arg-type]
             return f"Activated {t.role} '{t.label[:60]}'"

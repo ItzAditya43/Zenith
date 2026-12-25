@@ -94,18 +94,23 @@ def _trim(ev: dict) -> dict:
     return out
 
 
-def enqueue(conversation_id: str, prompt: str, model: str | None = None) -> dict:
+MODES = ("manual", "semi", "auto", "full", "plan")
+
+
+def enqueue(conversation_id: str, prompt: str, model: str | None = None, mode: str | None = None) -> dict:
     from app.db import storage
 
     if not storage.get_conversation(conversation_id):
         raise ValueError("Conversation not found.")
     if not prompt.strip():
         raise ValueError("Say what the task should do.")
+    if mode is not None and mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}.")
     bid = uuid.uuid4().hex[:12]
     with _conn() as conn:
         conn.execute(
-            "INSERT INTO background_runs (id, conversation_id, prompt, model, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)",
-            (bid, conversation_id, prompt.strip(), model, time.time()),
+            "INSERT INTO background_runs (id, conversation_id, prompt, model, status, created_at, mode) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+            (bid, conversation_id, prompt.strip(), model, time.time(), mode),
         )
     _kick()
     return get_run(bid, with_log=False)  # type: ignore[return-value]
@@ -221,7 +226,7 @@ async def _execute(bid: str) -> None:
         async with conversation_lock(cid):
             history_last_model = next((m["model"] for m in reversed(storage.get_messages(cid)) if m.get("model")), None)
             async for ev in agent_service.run_agent_turn(cid, prompt, [], history_last_model=history_last_model,
-                                                         model_override=run.get("model")):
+                                                         model_override=run.get("model"), mode_override=run.get("mode")):
                 et = ev.get("type")
                 if et == "token":
                     tokens.append(ev.get("text") or "")
