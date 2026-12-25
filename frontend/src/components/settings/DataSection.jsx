@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { afterDelete } from "../../lib/trash.js";
+import { openTrash } from "../../lib/uiEvents.js";
 import { useSettings } from "./SettingsContext.js";
 import ApiKeys from "./ApiKeys.jsx";
 import PasscodeSettings from "./PasscodeSettings.jsx";
@@ -93,6 +95,14 @@ export default function DataSection() {
         </label>
       </div>
 
+      <div className="setting-row">
+        <div className="setting-meta">
+          <span className="setting-label">Trash</span>
+          <span className="setting-hint">Deleted chats, notes, to-dos, events, memories and reports can be restored from here. You choose how long they're kept.</span>
+        </div>
+        <button className="settings-btn-primary" onClick={openTrash}>Open Trash</button>
+      </div>
+
       <TracePrivacy />
 
       <ApiKeys />
@@ -118,7 +128,7 @@ function ImportBatches() {
   if (!batches.length) return null;
   const undo = async (b) => {
     const { confirmDialog } = await import("../../lib/dialogs.js");
-    if (!(await confirmDialog({ title: "Undo this import?", message: `Deletes the ${b.conversations} chat(s) it created, including anything you've added to them since.`, confirmLabel: "Delete them", danger: true }))) return;
+    if (!(await confirmDialog({ title: "Undo this import?", message: `Deletes the ${b.conversations} chat(s) it created, including anything you've added to them since. ${await afterDelete("")}`, confirmLabel: "Delete them", danger: true }))) return;
     await api.undoImport(b.batch_id);
     setBatches(await api.importBatches());
   };

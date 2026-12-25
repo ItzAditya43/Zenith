@@ -346,7 +346,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title }),
     }),
-  deleteConversation: (id: string) => request(`/api/conversations/${id}`, { method: "DELETE" }),
+  deleteConversation: (id: string) => request(`/api/conversations/${id}`, { method: "DELETE" }).then((r) => r.json()),
   getMessages: (id: string) => request(`/api/conversations/${id}/messages`).then((r) => r.json()),
   setTitle: (id: string, title: string) =>
     request(`/api/conversations/${id}/title`, {
@@ -740,7 +740,7 @@ export const api = {
 
   listResearchReports: () => request("/api/research/reports").then((r) => r.json()),
   getResearchReport: (id: string) => request(`/api/research/reports/${id}`).then((r) => r.json()),
-  deleteResearchReport: (id: string) => request(`/api/research/reports/${id}`, { method: "DELETE" }),
+  deleteResearchReport: (id: string) => request(`/api/research/reports/${id}`, { method: "DELETE" }).then((r) => r.json()),
   saveResearchNotes: (id: string, notes: string) =>
     request(`/api/research/reports/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) }).then((r) => r.json()),
   researchClaims: (id: string, force = false) =>
@@ -770,7 +770,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }).then((r) => r.json()),
-  deleteTodo: (id: string) => request(`/api/todos/${id}`, { method: "DELETE" }),
+  deleteTodo: (id: string) => request(`/api/todos/${id}`, { method: "DELETE" }).then((r) => r.json()),
 
   listNotes: (q = "") => request(`/api/notes?q=${encodeURIComponent(q)}`).then((r) => r.json()),
   noteHistory: (id: string) => request(`/api/notes/${id}/history`).then((r) => r.json()),
@@ -791,7 +791,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     }).then((r) => r.json()),
-  deleteNote: (id: string) => request(`/api/notes/${id}`, { method: "DELETE" }),
+  deleteNote: (id: string) => request(`/api/notes/${id}`, { method: "DELETE" }).then((r) => r.json()),
 
   listCalendarEvents: (fromTs: number, toTs: number) =>
     request(`/api/calendar/events?from_ts=${fromTs}&to_ts=${toTs}`).then((r) => r.json()),
@@ -801,7 +801,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(event),
     }).then((r) => r.json()),
-  deleteCalendarEvent: (id: string) => request(`/api/calendar/events/${id}`, { method: "DELETE" }),
+  deleteCalendarEvent: (id: string) => request(`/api/calendar/events/${id}`, { method: "DELETE" }).then((r) => r.json()),
   /** Like createCalendarEvent, but a clash comes back as {conflicts} instead of throwing. */
   tryCreateCalendarEvent: async (event: Record<string, unknown>) => {
     const res = await fetch(`${BASE}/api/calendar/events`, {
@@ -978,7 +978,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     }),
-  deleteMemory: (id: string) => request(`/api/memories/${id}`, { method: "DELETE" }),
+  deleteMemory: (id: string) => request(`/api/memories/${id}`, { method: "DELETE" }).then((r) => r.json()),
   browseMemories: (params: { q?: string; scope?: string; status?: string } = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
     return request(`/api/memories/browse${qs ? `?${qs}` : ""}`).then((r) => r.json());
@@ -996,7 +996,14 @@ export const api = {
       body: JSON.stringify({ ids, content }),
     }).then((r) => r.json()),
   exportMemoriesUrl: () => `${BASE}/api/memories/export`,
-  clearMemories: () => request("/api/memories", { method: "DELETE" }),
+  clearMemories: () => request("/api/memories", { method: "DELETE" }).then((r) => r.json()),
+  listTrash: (kind = "", q = "") => {
+    const qs = new URLSearchParams(Object.entries({ kind, q }).filter(([, v]) => v)).toString();
+    return request(`/api/trash${qs ? `?${qs}` : ""}`).then((r) => r.json());
+  },
+  restoreTrash: (id: string) => request(`/api/trash/${id}/restore`, { method: "POST" }).then((r) => r.json()),
+  purgeTrash: (id: string) => request(`/api/trash/${id}`, { method: "DELETE" }),
+  emptyTrash: () => request("/api/trash", { method: "DELETE" }).then((r) => r.json()),
   reviewMemoryConflicts: () => request("/api/memories/review-conflicts", { method: "POST" }).then((r) => r.json()),
   listMemoryConflicts: () => request("/api/memories/conflicts").then((r) => r.json()),
   resolveMemoryConflict: (id: string, action = "dismiss", text = "") =>

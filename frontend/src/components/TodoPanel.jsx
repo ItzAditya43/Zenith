@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import Icon from "./Icon.jsx";
 import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import Select from "./Select.jsx";
+import { announceDeleted, onRestored } from "../lib/uiEvents.js";
 
 const PRIORITY = ["", "Low", "Medium", "High"];
 const dueLabel = (ts) => {
@@ -91,6 +92,7 @@ export default function TodoPanel({ onClose }) {
   const [editing, setEditing] = useState(null);
   useEscapeToClose(onClose);
 
+  const [reload, setReload] = useState(0);
   const refresh = () => {
     api.listTodos(q, project).then(setTodos).catch(() => {});
     api.todoProjects().then(setProjects).catch(() => {});
@@ -100,7 +102,8 @@ export default function TodoPanel({ onClose }) {
     const t = setTimeout(refresh, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, project]);
+  }, [q, project, reload]);
+  useEffect(() => onRestored(["todo"], () => setReload((n) => n + 1)), []);
 
   const addTodo = async () => {
     if (!draft.trim()) return;
@@ -126,7 +129,8 @@ export default function TodoPanel({ onClose }) {
   };
 
   const removeTodo = async (id) => {
-    await api.deleteTodo(id);
+    const r = await api.deleteTodo(id);
+    announceDeleted("To-do deleted.", r.trash_id);
     refresh();
   };
 

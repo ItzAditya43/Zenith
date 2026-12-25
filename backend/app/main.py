@@ -42,6 +42,7 @@ from app.api import (
     terminal,
     today,
     traces,
+    trash,
     upload,
     usage_stats,
     voice,
@@ -68,8 +69,9 @@ async def _orphan_sweeper(interval_seconds: int) -> None:
             _t0 = time.monotonic()
             try:
                 removed = await asyncio.to_thread(sweep_orphans)
-                from app.services import trace_service
+                from app.services import trace_service, trash_service
                 await asyncio.to_thread(trace_service.prune, int(settings.get("trace_retention_days", 30)))
+                await asyncio.to_thread(trash_service.purge_expired)
                 if removed:
                     log.info("upload.sweeper_tick", removed=removed)
                 jobs_registry.record_run("orphan_sweeper", "success", (time.monotonic() - _t0) * 1000)
@@ -382,3 +384,4 @@ app.include_router(workflows.router)
 app.include_router(feedback.router)
 app.include_router(today.router)
 app.include_router(companion.router)
+app.include_router(trash.router)

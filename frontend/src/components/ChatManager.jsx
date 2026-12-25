@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../lib/api";
+import { afterDelete } from "../lib/trash.js";
+import { announceDeleted, onRestored, openTrash } from "../lib/uiEvents.js";
 import { confirmDialog, promptDialog } from "../lib/dialogs";
 import Icon from "./Icon.jsx";
 import Select from "./Select.jsx";
@@ -31,6 +33,7 @@ export default function ChatManager({ initialShow = "active", onClose, onChanged
   useEffect(() => {
     load();
     api.getConfig().then((c) => setSaved(c.saved_chat_filters || [])).catch(() => {});
+    return onRestored(["chat"], load);
   }, []);
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -54,13 +57,19 @@ export default function ChatManager({ initialShow = "active", onClose, onChanged
   const run = async (action, extra = null) => {
     const ids = [...sel];
     if (!ids.length) return;
-    if (action === "delete" && !(await confirmDialog({ title: `Delete ${ids.length} chat${ids.length === 1 ? "" : "s"}?`, message: "Messages and attachments are removed for good. Archive instead if you might want them later.", confirmLabel: "Delete", danger: true }))) return;
+    if (action === "delete" && !(await confirmDialog({ title: `Delete ${ids.length} chat${ids.length === 1 ? "" : "s"}?`, message: await afterDelete("their messages and attachments"), confirmLabel: "Delete", danger: true }))) return;
     let t = extra;
     if ((action === "tag" || action === "untag") && !t) {
       t = await promptDialog({ title: action === "tag" ? "Add a tag" : "Remove a tag", placeholder: "e.g. work", confirmLabel: action === "tag" ? "Add" : "Remove" });
       if (!t) return;
     }
-    try { await api.bulkConversations(ids, action, t); setSel(new Set()); await load(); onChanged?.(); } catch (e) { setError(e.message); }
+    try {
+      const r = await api.bulkConversations(ids, action, t);
+      if (action === "delete") announceDeleted(`${ids.length} chat${ids.length === 1 ? "" : "s"} deleted.`, r.trash_ids);
+      setSel(new Set());
+      await load();
+      onChanged?.();
+    } catch (e) { setError(e.message); }
   };
   const saveFilter = async () => {
     const name = await promptDialog({ title: "Save this filter", placeholder: "e.g. Work chats", confirmLabel: "Save" });
@@ -80,7 +89,10 @@ export default function ChatManager({ initialShow = "active", onClose, onChanged
       <div className="notes-modal chatmgr" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="chatmgr-title">
         <div className="notes-header">
           <span id="chatmgr-title"><Icon name="layers" size={16} /> Manage chats</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={14} /></button>
+          <div className="membrowser-head-actions">
+            <button className="wf-btn" onClick={openTrash}><Icon name="trash" size={13} /> Trash</button>
+            <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={14} /></button>
+          </div>
         </div>
         <div className="membrowser-tools">
           <div className="chatmgr-row">

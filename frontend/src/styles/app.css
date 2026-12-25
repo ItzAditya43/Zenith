@@ -6629,3 +6629,11 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .cp-options button.is-on { border-color: var(--signal-general); color: var(--text-primary); }
 .cp-plus { width: 56px; height: 56px; display: grid; place-items: center; font-size: 26px; border-radius: 50%; border: 1.5px dashed var(--border-soft); }
 .cp-slot { display: inline-flex; gap: 6px; align-items: center; }
+
+/* Trash */
+.trash-modal { height: min(760px, 88vh); }
+.trash-modal .membrowser-row { align-items: center; }
+.trash-modal .membrowser-row > .icon { color: var(--text-tertiary); flex: none; }
+.trash-text { cursor: default; overflow-wrap: anywhere; }
+.trash-text:hover { background: none; }
+.trash-modal .membrowser-foot .ui-select-trigger { min-width: 130px; height: 32px; font-size: var(--text-xs); }

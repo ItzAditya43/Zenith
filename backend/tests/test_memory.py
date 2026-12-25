@@ -88,7 +88,7 @@ def test_clear_removes_rows_and_vectors(mem):
     svc, _ = mem
     svc.add_memory("one fact")
     svc.add_memory("another fact")
-    assert svc.clear_memories() == 2
+    assert svc.clear_memories()[0] == 2
     assert rag_service.status()["chunks"] == 0
 
 

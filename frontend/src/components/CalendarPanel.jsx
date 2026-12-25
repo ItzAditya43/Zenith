@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import Icon from "./Icon.jsx";
 import { confirmDialog, promptDialog } from "../lib/dialogs";
+import { announceDeleted, onRestored } from "../lib/uiEvents.js";
 
 function fmt(ts) {
   return new Date(ts * 1000).toLocaleString(undefined, {
@@ -34,6 +35,7 @@ export default function CalendarPanel({ onClose }) {
 
   useEffect(() => {
     refresh();
+    return onRestored(["event"], refresh);
   }, []);
 
   const addEvent = async () => {
@@ -64,7 +66,8 @@ export default function CalendarPanel({ onClose }) {
   };
 
   const removeEvent = async (id) => {
-    await api.deleteCalendarEvent(id);
+    const r = await api.deleteCalendarEvent(id);
+    announceDeleted("Event deleted.", r.trash_id);
     refresh();
   };
 

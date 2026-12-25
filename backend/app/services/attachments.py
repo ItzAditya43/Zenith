@@ -239,32 +239,6 @@ def cleanup(attachment_id: str) -> None:
     log.info("upload.cleaned", id=attachment_id)
 
 
-def cleanup_for_conversation(conversation_id: str) -> int:
-    """Removes every upload bound to a conversation (e.g. when that
-    conversation is deleted). Returns the number of files removed."""
-    with _conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM attachments WHERE conversation_id = ?",
-            (conversation_id,),
-        ).fetchall()
-    removed = 0
-    for r in rows:
-        try:
-            p = Path(r["path"])
-            if p.exists():
-                p.unlink(missing_ok=True)
-            for sibling in p.parent.glob(p.name + ".*"):
-                sibling.unlink(missing_ok=True)
-            removed += 1
-        except Exception as exc:  # never let cleanup abort the caller
-            log.warning("upload.cleanup_failed", id=r["id"], error=str(exc))
-    with _conn() as conn:
-        conn.execute(
-            "DELETE FROM attachments WHERE conversation_id = ?", (conversation_id,)
-        )
-    return removed
-
-
 def sweep_orphans() -> int:
     """Delete unattached uploads older than the configured TTL. Safe to call
     from a background task or after each upload."""

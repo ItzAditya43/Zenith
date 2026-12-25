@@ -43,7 +43,10 @@ def temp_data_dir(monkeypatch):
 
     cfg.refresh_paths()
     cfg.settings.reload()
+    from app.services import rag_service
+    rag_service.reset_conn()  # it keeps one connection, which would still be the last test's database
     yield Path(d)
+    rag_service.reset_conn()
     cfg.refresh_paths()
     cfg.settings.reload()
     shutil.rmtree(d, ignore_errors=True)

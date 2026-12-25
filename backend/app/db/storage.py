@@ -786,18 +786,19 @@ def clear_agent_checkpoint(conversation_id: str) -> None:
         conn.execute("DELETE FROM agent_checkpoints WHERE conversation_id = ?", (conversation_id,))
 
 
-def delete_conversation(conversation_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-        conn.execute("DELETE FROM agent_checkpoints WHERE conversation_id = ?", (conversation_id,))
-        conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+def delete_conversation(conversation_id: str) -> str | None:
+    """Every delete below goes to the trash and returns the trash entry's id
+    (None if there was nothing to keep). See trash_service."""
+    from app.services import trash_service
+    return trash_service.delete_chat(conversation_id)
 
 
-def delete_message(conversation_id: str, message_id: str) -> int:
+def delete_message(conversation_id: str, message_id: str) -> tuple[int, str | None]:
     """Delete a message and everything downstream of it (its whole subtree in
     the parent/active branching model) — you can't keep a reply whose prompt
-    is gone. Returns the number deleted. FTS is kept in sync by the
-    messages_fts delete trigger."""
+    is gone. Returns the number deleted and the trash entry's id. FTS is kept
+    in sync by the messages_fts delete trigger."""
+    from app.services import trash_service
     with _conn() as conn:
         # BFS the subtree by parent_id.
         to_delete: list[str] = []
@@ -810,16 +811,7 @@ def delete_message(conversation_id: str, message_id: str) -> int:
                 (conversation_id, mid),
             ).fetchall()
             frontier.extend(r["id"] for r in rows)
-        for mid in to_delete:
-            conn.execute(
-                "DELETE FROM messages WHERE id = ? AND conversation_id = ?",
-                (mid, conversation_id),
-            )
-        conn.execute(
-            "UPDATE conversations SET updated_at = ? WHERE id = ?",
-            (time.time(), conversation_id),
-        )
-    return len(to_delete)
+    return len(to_delete), trash_service.delete_messages(conversation_id, to_delete)
 
 
 def record_skill_run(
@@ -976,9 +968,9 @@ def list_calendar_events(from_ts: float | None = None, to_ts: float | None = Non
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 
-def delete_calendar_event(event_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM calendar_events WHERE id = ?", (event_id,))
+def delete_calendar_event(event_id: str) -> str | None:
+    from app.services import trash_service
+    return trash_service.delete_event(event_id)
 
 
 def create_note(content: str, color: str = "default") -> dict:
@@ -1050,9 +1042,9 @@ def update_note(note_id: str, content: str | None = None, color: str | None = No
         conn.execute(f"UPDATE notes SET {', '.join(fields)} WHERE id = ?", params)
 
 
-def delete_note(note_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+def delete_note(note_id: str) -> str | None:
+    from app.services import trash_service
+    return trash_service.delete_note(note_id)
 
 
 TODO_STATUSES = ("todo", "in_progress", "done")
@@ -1139,9 +1131,9 @@ def update_todo(todo_id: str, text: str | None = None, done: bool | None = None,
         conn.execute(f"UPDATE todos SET {', '.join(fields)} WHERE id = ?", params)
 
 
-def delete_todo(todo_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM todos WHERE id = ?", (todo_id,))
+def delete_todo(todo_id: str) -> str | None:
+    from app.services import trash_service
+    return trash_service.delete_todo(todo_id)
 
 
 def is_email_flagged_seen(message_id: str) -> bool:
@@ -1222,9 +1214,9 @@ def get_research_report(report_id: str) -> dict | None:
     return _research_row(row) if row else None
 
 
-def delete_research_report(report_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM research_reports WHERE id = ?", (report_id,))
+def delete_research_report(report_id: str) -> str | None:
+    from app.services import trash_service
+    return trash_service.delete_report(report_id)
 
 
 def set_group_personas(conversation_id: str, persona_ids: list[str] | None) -> None:

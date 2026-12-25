@@ -374,6 +374,36 @@ def delete_memory_chunks(memory_id: str) -> None:
     _delete_chunks("source_kind = 'memory' AND source_id = ?", (memory_id,))
 
 
+def delete_conversation_chunks(conversation_id: str) -> int:
+    with _DB_LOCK:
+        return _delete_chunks("conversation_id = ?", (conversation_id,))
+
+
+def message_source_id(conversation_id: str, text: str) -> str:
+    return f"{conversation_id}:{int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)}"
+
+
+def delete_message_chunks(conversation_id: str, texts: list[str]) -> None:
+    with _DB_LOCK:
+        for text in texts:
+            _delete_chunks("source_kind = 'message' AND source_id = ?", (message_source_id(conversation_id, text),))
+
+
+def restore_chunks(rows: list[dict[str, Any]]) -> None:
+    """Put back chunks removed by a delete (see trash_service). Lexical search
+    finds them at once; their vectors are rebuilt in the background."""
+    if not rows:
+        return
+    with _DB_LOCK:
+        _ensure_table()
+        conn = _conn()
+        conn.executemany(
+            "INSERT INTO chunks (source_kind, source_id, conversation_id, chunk_index, text) VALUES (?, ?, ?, ?, ?)",
+            [(r["source_kind"], r["source_id"], r["conversation_id"], r["chunk_index"], r["text"]) for r in rows])
+        conn.commit()
+    _schedule_reindex()
+
+
 def clear_memory_chunks() -> None:
     _delete_chunks("source_kind = 'memory'", ())
 
@@ -784,8 +814,7 @@ def index_message(conversation_id: str, role: str, text: str) -> None:
         cur.execute(
             "INSERT INTO chunks (source_kind, source_id, conversation_id, chunk_index, text) "
             "VALUES (?, ?, ?, ?, ?)",
-            ("message", f"{conversation_id}:{int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)}",
-             conversation_id, 0, chunk_text),
+            ("message", message_source_id(conversation_id, text), conversation_id, 0, chunk_text),
         )
         cid = cur.lastrowid
         if embed_model and vec and cid is not None:

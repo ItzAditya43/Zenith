@@ -1175,6 +1175,16 @@ def _background_run_mode(conn: sqlite3.Connection) -> None:
     if "mode" not in cols:
         conn.execute("ALTER TABLE background_runs ADD COLUMN mode TEXT")
 
+def _trash(conn: sqlite3.Connection) -> None:
+    """Deleted items, kept as JSON rows until restored or purged (trash_service)."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS trash (
+            id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, title TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL, deleted_at REAL NOT NULL)"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_trash_deleted ON trash (deleted_at)")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1240,6 +1250,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (62, "import_batches", _import_batches),
     (63, "today_and_learning", _today_and_learning),
     (64, "background_run_mode", _background_run_mode),
+    (65, "trash", _trash),
 ]
 
 

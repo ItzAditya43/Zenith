@@ -1242,7 +1242,7 @@ def _run_note_delete(args: dict) -> str:
     if not note_id:
         return "Error: note_id is required."
     storage.delete_note(note_id)
-    return f"Deleted note {note_id}."
+    return f"Deleted note {note_id}. The user can still get it back from Trash."
 
 
 def _run_todo_add(args: dict) -> str:
@@ -1273,7 +1273,7 @@ def _run_todo_delete(args: dict) -> str:
     if not todo_id:
         return "Error: todo_id is required."
     storage.delete_todo(todo_id)
-    return f"Deleted to-do {todo_id}."
+    return f"Deleted to-do {todo_id}. The user can still get it back from Trash."
 
 
 async def _run_desktop(tool: str, args: dict, conversation_id: str, max_chars: int) -> str:

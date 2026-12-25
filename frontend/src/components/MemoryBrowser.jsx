@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { confirmDialog, promptDialog } from "../lib/dialogs";
 import Icon from "./Icon.jsx";
 import Select from "./Select.jsx";
-import { openCleanup } from "../lib/uiEvents.js";
+import { announceDeleted, onRestored, openCleanup } from "../lib/uiEvents.js";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -50,6 +50,7 @@ export default function MemoryBrowser({ focusId, onClose, onOpenConversation }) 
   }, [q, filter]);
 
   useEffect(() => { const t = setTimeout(load, 150); return () => clearTimeout(t); }, [load]);
+  useEffect(() => onRestored(["memory", "memories"], load), [load]);
   useEffect(() => {
     api.getConfig().then((c) => { setConfig(c); setExclusions((c.memory_exclusions || []).join(", ")); }).catch(() => {});
   }, []);
@@ -70,7 +71,9 @@ export default function MemoryBrowser({ focusId, onClose, onOpenConversation }) 
   const saveEdit = async () => { const id = editing; setEditing(null); if (draft.trim()) await patch(id, { content: draft.trim() }); };
   const forget = async (m) => {
     if (!(await confirmDialog({ title: "Forget this?", message: `“${m.content}”`, confirmLabel: "Forget", danger: true }))) return;
-    await api.deleteMemory(m.id); setSelected((s) => { const n = new Set(s); n.delete(m.id); return n; }); load();
+    const r = await api.deleteMemory(m.id);
+    announceDeleted("Forgotten.", r.trash_id);
+    setSelected((s) => { const n = new Set(s); n.delete(m.id); return n; }); load();
   };
   const merge = async () => {
     const picked = rows.filter((r) => selected.has(r.id));
@@ -83,7 +86,8 @@ export default function MemoryBrowser({ focusId, onClose, onOpenConversation }) 
   };
   const forgetSelected = async () => {
     if (!(await confirmDialog({ title: `Forget ${selected.size} memories?`, confirmLabel: "Forget", danger: true }))) return;
-    await Promise.all([...selected].map((id) => api.deleteMemory(id)));
+    const gone = await Promise.all([...selected].map((id) => api.deleteMemory(id)));
+    announceDeleted(`${gone.length} memories forgotten.`, gone.map((r) => r.trash_id));
     setSelected(new Set()); load();
   };
   const saveConfig = async (body) => { try { setConfig(await api.patchConfig(body)); } catch (e) { setError(e.message); } };

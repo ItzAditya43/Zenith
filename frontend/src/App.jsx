@@ -18,6 +18,8 @@ import { buildCommands } from "./lib/commands.js";
 import ChatHeader from "./components/ChatHeader.jsx";
 import DialogHost from "./components/DialogHost.jsx";
 import { confirmDialog, promptDialog } from "./lib/dialogs.js";
+import { afterDelete, undoDelete } from "./lib/trash.js";
+import { announceDeleted, onRestored } from "./lib/uiEvents.js";
 import { SpeechQueue } from "./lib/speech";
 import { showCompanion } from "./lib/companion.js";
 
@@ -54,6 +56,7 @@ const WorkflowCanvas = lazyPanel(() => import("./components/WorkflowCanvas.jsx")
 const MemoryBrowser = lazyPanel(() => import("./components/MemoryBrowser.jsx"));
 const TasksPanel = lazyPanel(() => import("./components/TasksPanel.jsx"));
 const RunReview = lazyPanel(() => import("./components/RunReview.jsx"));
+const TrashPanel = lazyPanel(() => import("./components/TrashPanel.jsx"));
 const ChatManager = lazyPanel(() => import("./components/ChatManager.jsx"));
 const ModelCompare = lazyPanel(() => import("./components/ModelCompare.jsx"));
 const NotificationsPanel = lazyPanel(() => import("./components/NotificationsPanel.jsx"));
@@ -162,6 +165,12 @@ export default function App() {
   const [notesPanelOpen, setNotesPanelOpen] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => { setSettingsOpen(false); setChatManager(null); setTrashOpen(true); };
+    window.addEventListener("zenith:open-trash", onOpen);
+    return () => window.removeEventListener("zenith:open-trash", onOpen);
+  }, []);
   useEffect(() => {
     const onOpen = () => { setSettingsOpen(false); setMailOpen(true); };
     window.addEventListener("zenith:open-mail", onOpen);
@@ -313,6 +322,17 @@ export default function App() {
       }, delay);
     }
   };
+  useEffect(() => {
+    const onDeleted = (e) => {
+      const { message, trashIds } = e.detail;
+      showToast(message, "success", trashIds.length ? 9000 : undefined, trashIds.length ? {
+        label: "Undo",
+        onClick: () => undoDelete(trashIds).catch((err) => showToast(err.message || "Couldn't restore it", "error")),
+      } : undefined);
+    };
+    window.addEventListener("zenith:deleted", onDeleted);
+    return () => window.removeEventListener("zenith:deleted", onDeleted);
+  }, []);
   const dismissToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
 
   // Fire a desktop notification if the user has opted in and granted browser
@@ -727,6 +747,14 @@ export default function App() {
     return () => window.removeEventListener("zenith:open-conversation", on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Something came back from the trash: show it where it was.
+  const shownChat = useRef(null);
+  shownChat.current = activeId;
+  useEffect(() => onRestored(["chat", "messages"], ({ conversationIds }) => {
+    api.listConversations().then(setConversations).catch(() => {});
+    if (conversationIds.includes(shownChat.current)) selectConversation(shownChat.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
 
 
   const handleSwitchBranch = async (messageId) => {
@@ -741,7 +769,7 @@ export default function App() {
   };
 
   const handleDeleteMessage = async (message) => {
-    if (!(await confirmDialog({ title: "Delete this message?", message: "It and every message after it in this branch are deleted.", confirmLabel: "Delete", danger: true }))) return;
+    if (!(await confirmDialog({ title: "Delete this message?", message: `It and every message after it in this branch are deleted. ${await afterDelete("")}`, confirmLabel: "Delete", danger: true }))) return;
     // A not-yet-persisted (optimistic) message only exists in local state.
     if (!message.id || String(message.id).startsWith("local")) {
       setMessages((m) => m.filter((x) => x.id !== message.id));
@@ -751,7 +779,7 @@ export default function App() {
       const result = await api.deleteMessage(activeId, message.id);
       setMessages(result.messages);
       refreshBranches(activeId);
-      showToast(`Deleted ${result.deleted} message${result.deleted === 1 ? "" : "s"}.`, "success");
+      announceDeleted(`Deleted ${result.deleted} message${result.deleted === 1 ? "" : "s"}.`, result.trash_id);
     } catch (err) {
       showToast(err.message || "Delete failed", "error");
     }
@@ -802,8 +830,9 @@ export default function App() {
 
   const handleDelete = async (id) => {
     // Tier 6 #16 — confirm before destroying history.
-    if (!(await confirmDialog({ title: "Delete this chat?", message: "The conversation and its messages are deleted. This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
-    await api.deleteConversation(id);
+    if (!(await confirmDialog({ title: "Delete this chat?", message: await afterDelete("its messages and attachments", true), confirmLabel: "Delete", danger: true }))) return;
+    const gone = await api.deleteConversation(id);
+    announceDeleted("Chat deleted.", gone.trash_id);
     const remaining = conversations.filter((c) => c.id !== id);
     setConversations(remaining);
     if (id === activeId) {
@@ -1694,6 +1723,7 @@ export default function App() {
         )}
         {compareOpen && <ModelCompare onClose={() => setCompareOpen(false)} />}
         {cleanupOpen && <CleanupPanel onClose={() => setCleanupOpen(false)} />}
+        {trashOpen && <TrashPanel onClose={() => setTrashOpen(false)} />}
         {mailOpen && <MailPanel onClose={() => setMailOpen(false)} onOpenSettings={openSettingsAt} />}
         {shareOpen && activeId && (
           <ShareDialog

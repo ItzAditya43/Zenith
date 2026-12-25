@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { announceDeleted, onRestored } from "../lib/uiEvents.js";
 import Icon from "./Icon.jsx";
 
 const COLORS = ["default", "yellow", "green", "blue", "pink"];
@@ -77,13 +78,15 @@ export default function NotesPanel({ onClose }) {
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
 
+  const [reload, setReload] = useState(0);
   const refresh = () => api.listNotes(q).then(setNotes).catch(() => {});
 
   useEffect(() => {
     const t = setTimeout(refresh, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [q, reload]);
+  useEffect(() => onRestored(["note"], () => setReload((n) => n + 1)), []);
 
   const addNote = async () => {
     if (!draft.trim()) return;
@@ -99,7 +102,8 @@ export default function NotesPanel({ onClose }) {
   };
 
   const deleteNote = async (id) => {
-    await api.deleteNote(id);
+    const r = await api.deleteNote(id);
+    announceDeleted("Note deleted.", r.trash_id);
     refresh();
   };
 

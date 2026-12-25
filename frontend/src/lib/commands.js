@@ -1,4 +1,4 @@
-import { openChatManager, openCleanup, openMail, openMemoryBrowser, openModelCompare, openTasks } from "./uiEvents.js";
+import { openChatManager, openCleanup, openMail, openMemoryBrowser, openModelCompare, openTasks, openTrash } from "./uiEvents.js";
 /** Builds the command-palette entries. Pure: everything comes in through `ctx`
  * (App passes its state, setters and a ref to the latest handlers). */
 export function buildCommands({
@@ -58,6 +58,11 @@ export function buildCommands({
     id: "manage-chats", group: "Actions", icon: "layers",
     label: "Manage chats — filter, tag, archive or delete in bulk",
     action: () => openChatManager(),
+  });
+  list.push({
+    id: "trash", group: "Actions", icon: "trash",
+    label: "Trash — bring back deleted chats, notes, to-dos and memories",
+    action: () => openTrash(),
   });
   list.push({
     id: "background-tasks", group: "Actions", icon: "clock",

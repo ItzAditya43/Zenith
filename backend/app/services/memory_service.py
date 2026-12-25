@@ -275,9 +275,10 @@ def add_memory(content: str, category: str = "fact",
                                 "scope": scope, "status": status}
 
 
-def delete_memory(memory_id: str) -> None:
-    with _conn() as conn:
-        conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+def delete_memory(memory_id: str) -> str | None:
+    """Move a memory to the trash; returns the trash entry's id."""
+    from app.services import trash_service
+    trash_id = trash_service.delete_memory(memory_id)
     try:
         from app.services import rag_service
         rag_service.delete_memory_chunks(memory_id)
@@ -288,6 +289,7 @@ def delete_memory(memory_id: str) -> None:
         clear_memory_conflicts_for(memory_id)
     except Exception as exc:
         log.debug("memory.conflict_cleanup_failed", error=str(exc))
+    return trash_id
 
 
 def set_enabled(memory_id: str, enabled: bool) -> None:
@@ -298,15 +300,16 @@ def set_enabled(memory_id: str, enabled: bool) -> None:
         )
 
 
-def clear_memories() -> int:
-    with _conn() as conn:
-        cur = conn.execute("DELETE FROM memories")
+def clear_memories() -> tuple[int, str | None]:
+    """Forget everything: one trash entry holding all of them."""
+    from app.services import trash_service
+    removed, trash_id = trash_service.delete_all_memories()
     try:
         from app.services import rag_service
         rag_service.clear_memory_chunks()
     except Exception as exc:
         log.debug("memory.clear_chunk_cleanup_failed", error=str(exc))
-    return cur.rowcount
+    return removed, trash_id
 
 
 def memory_block(project_id: str | None = None, query: str | None = None,

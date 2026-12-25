@@ -24,6 +24,8 @@ import CompanionSection from "./settings/CompanionSection.jsx";
 import AutomationSection from "./settings/AutomationSection.jsx";
 import AboutSection from "./settings/AboutSection.jsx";
 import { confirmDialog } from "../lib/dialogs.js";
+import { afterDelete } from "../lib/trash.js";
+import { announceDeleted, onRestored } from "../lib/uiEvents.js";
 
 
 export default function SettingsPanel({
@@ -164,7 +166,11 @@ export default function SettingsPanel({
   useEffect(() => {
     const on = () => refreshMemories();
     window.addEventListener("zenith:memory-conflicts-changed", on);
-    return () => window.removeEventListener("zenith:memory-conflicts-changed", on);
+    const off = onRestored(["memory", "memories"], on);
+    return () => {
+      window.removeEventListener("zenith:memory-conflicts-changed", on);
+      off();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -835,13 +841,15 @@ export default function SettingsPanel({
 
   const deleteMemory = async (id) => {
     setMemories((ms) => ms.filter((m) => m.id !== id));
-    await api.deleteMemory(id);
+    const r = await api.deleteMemory(id);
+    announceDeleted("Forgotten.", r.trash_id);
   };
 
   const clearAllMemories = async () => {
-    if (!(await confirmDialog({ title: "Forget everything?", message: "Every long-term memory Zenith has saved about you is deleted. This can't be undone.", confirmLabel: "Forget all", danger: true })))
+    if (!(await confirmDialog({ title: "Forget everything?", message: `Zenith stops using every memory it has saved about you. ${await afterDelete("")}`, confirmLabel: "Forget all", danger: true })))
       return;
-    await api.clearMemories();
+    const r = await api.clearMemories();
+    announceDeleted("Everything forgotten.", r.trash_id);
     refreshMemories();
   };
 

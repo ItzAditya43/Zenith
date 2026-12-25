@@ -76,6 +76,7 @@ async def bulk_conversations(body: ConversationBulk):
     if action in ("tag", "untag") and not (body.tag or "").strip():
         raise HTTPException(400, "Name the tag.")
     done = 0
+    trashed: list[str] = []
     for cid in body.ids:
         conv = storage.get_conversation(cid)
         if not conv:
@@ -91,14 +92,11 @@ async def bulk_conversations(body: ConversationBulk):
                 tags.append(tag)
             storage.set_conversation_tags(cid, tags[:20])
         elif action == "delete":
-            try:
-                from app.services.attachments import cleanup_for_conversation
-                await asyncio.to_thread(cleanup_for_conversation, cid)
-            except Exception as exc:
-                log.warning("chat.bulk_delete_cleanup_failed", error=str(exc))
-            storage.delete_conversation(cid)
+            trash_id = await asyncio.to_thread(storage.delete_conversation, cid)
+            if trash_id:
+                trashed.append(trash_id)
         done += 1
-    return {"ok": True, "count": done}
+    return {"ok": True, "count": done, "trash_ids": trashed}
 
 
 @router.patch("/conversations/{conversation_id}/project")
@@ -400,8 +398,8 @@ async def activate_branch(conversation_id: str, message_id: str):
 async def delete_message(conversation_id: str, message_id: str):
     """Delete a message and its whole downstream subtree; returns the
     refreshed active message list."""
-    deleted = storage.delete_message(conversation_id, message_id)
-    return {"ok": True, "deleted": deleted, "messages": storage.get_messages(conversation_id)}
+    deleted, trash_id = await asyncio.to_thread(storage.delete_message, conversation_id, message_id)
+    return {"ok": True, "deleted": deleted, "trash_id": trash_id, "messages": storage.get_messages(conversation_id)}
 
 
 @router.patch("/conversations/{conversation_id}/persona")
@@ -501,14 +499,7 @@ async def clear_conversation_state(conversation_id: str):
 
 @router.delete("/conversations/{conversation_id}")
 async def delete_conversation(conversation_id: str):
-    # Cascade: also remove any files bound to this conversation.
-    try:
-        from app.services.attachments import cleanup_for_conversation
-        await asyncio.to_thread(cleanup_for_conversation, conversation_id)
-    except Exception as exc:  # never let cleanup abort the delete
-        log.warning("chat.delete_cleanup_failed", error=str(exc))
-    storage.delete_conversation(conversation_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": await asyncio.to_thread(storage.delete_conversation, conversation_id)}
 
 
 @router.post("/chat")
@@ -1187,8 +1178,7 @@ async def create_calendar_event(body: dict):
 
 @router.delete("/calendar/events/{event_id}")
 async def remove_calendar_event(event_id: str):
-    storage.delete_calendar_event(event_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": storage.delete_calendar_event(event_id)}
 
 
 @router.get("/notes")
@@ -1235,8 +1225,7 @@ async def update_note(note_id: str, body: dict):
 
 @router.delete("/notes/{note_id}")
 async def remove_note(note_id: str):
-    storage.delete_note(note_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": storage.delete_note(note_id)}
 
 
 @router.get("/todos")
@@ -1281,8 +1270,7 @@ async def update_todo(todo_id: str, body: dict):
 
 @router.delete("/todos/{todo_id}")
 async def remove_todo(todo_id: str):
-    storage.delete_todo(todo_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": storage.delete_todo(todo_id)}
 
 
 @router.get("/research/reports")
@@ -1348,8 +1336,7 @@ async def research_rerun_status(report_id: str):
 
 @router.delete("/research/reports/{report_id}")
 async def remove_research_report(report_id: str):
-    storage.delete_research_report(report_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": storage.delete_research_report(report_id)}
 
 
 @router.post("/research/reports/{report_id}/ask")

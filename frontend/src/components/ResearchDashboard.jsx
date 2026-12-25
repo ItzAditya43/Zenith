@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { announceDeleted, onRestored } from "../lib/uiEvents.js";
 import Icon from "./Icon.jsx";
 import MarkdownRenderer from "./MarkdownRenderer.jsx";
 
@@ -26,6 +27,7 @@ export default function ResearchDashboard({ onClose }) {
 
   useEffect(() => {
     refresh();
+    return onRestored(["report"], refresh);
   }, []);
 
   const open = async (id) => {
@@ -59,7 +61,8 @@ export default function ResearchDashboard({ onClose }) {
   };
 
   const remove = async (id) => {
-    await api.deleteResearchReport(id);
+    const r = await api.deleteResearchReport(id);
+    announceDeleted("Report deleted.", r.trash_id);
     if (openId === id) {
       setOpenId(null);
       setDetail(null);

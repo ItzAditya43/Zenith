@@ -83,15 +83,14 @@ async def update_memory(memory_id: str, body: MemoryUpdate):
 
 @router.delete("/memories/{memory_id}")
 async def delete_memory(memory_id: str):
-    memory_service.delete_memory(memory_id)
-    return {"ok": True}
+    return {"ok": True, "trash_id": memory_service.delete_memory(memory_id)}
 
 
 @router.delete("/memories")
 async def clear_memories():
-    removed = memory_service.clear_memories()
+    removed, trash_id = memory_service.clear_memories()
     log.info("memory.cleared", removed=removed)
-    return {"ok": True, "removed": removed}
+    return {"ok": True, "removed": removed, "trash_id": trash_id}
 
 
 @router.post("/memories/review-conflicts")
