@@ -366,7 +366,9 @@ async def remove_quick_action(quick_action_id: str):
 
 @router.get("/conversations/{conversation_id}/messages")
 async def conversation_messages(conversation_id: str):
-    return storage.get_messages(conversation_id)
+    steps = storage.agent_steps(conversation_id)
+    return [{**m, "agent_steps": steps[m["parent_id"]]} if m["role"] == "assistant" and m["parent_id"] in steps else m
+            for m in storage.get_messages(conversation_id)]
 
 
 @router.patch("/conversations/{conversation_id}")

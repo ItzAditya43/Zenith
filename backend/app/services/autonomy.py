@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from app.services import sandbox
+from app.services import run_tape, sandbox
 
 COMMITS = re.compile(
     r"\b(send|post|publish|submit|share|reply|tweet|comment|invite|delete|remove|discard|erase|trash|uninstall|reset|format|"
@@ -47,10 +47,10 @@ def _committing(label: str) -> str | None:
 async def _desktop(tool: str, args: dict, conversation_id: str) -> str | None:
     from app.services import desktop_control as dc
 
-    cls, title = await dc.focused()
+    cls, title = await run_tape.probe("focused", "", dc.focused)
     where = f"{cls} {title}"
     if tool == "desktop_click":
-        label = dc.target_label(conversation_id, args.get("target"))
+        label = await run_tape.probe("label", str(args.get("target")), lambda: dc.target_label(conversation_id, args.get("target")))
         if not label:
             return "It wants to click something without a name."
         return _committing(label)
@@ -80,9 +80,9 @@ async def _browser(tool: str, args: dict, conversation_id: str) -> str | None:
     if tool == "browser_press":
         if str(args.get("key", "")).strip().lower() not in ("enter", "return", "space"):
             return None
-        el = await bs.describe_target(conversation_id, "")
+        el = await run_tape.probe("element", "", lambda: bs.describe_target(conversation_id, ""))
     else:
-        el = await bs.describe_target(conversation_id, target)
+        el = await run_tape.probe("element", target, lambda: bs.describe_target(conversation_id, target))
         if not el:
             return None  # nothing there: the tool will say so
     form = el.get("form") or {}

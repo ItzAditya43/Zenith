@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { confirmDialog } from "../lib/dialogs";
 import DiffView from "./DiffView.jsx";
 import Icon from "./Icon.jsx";
+import RunReplay from "./RunReplay.jsx";
 
 const STATUS = { executed: "ran", done: "ran", denied: "denied", rejected: "denied", pending: "waiting", reverted: "undone", failed: "failed" };
 
@@ -60,7 +61,7 @@ export default function RunReview({ runId, onClose, onContinue, onReverted }) {
               </div>
             </div>
             <div className="rr-tabs" role="tablist">
-              {[["files", "Changes"], ["commands", "Commands & checks"], ["activity", "Timeline"], ["reply", "Reply"]].map(([k, label]) => (
+              {[["files", "Changes"], ["commands", "Commands & checks"], ["activity", "Timeline"], ["reply", "Reply"], ...(data.replayable ? [["replay", "Replay"]] : [])].map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={tab === k} className={`membrowser-filter ${tab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{label}</button>
               ))}
             </div>
@@ -96,6 +97,7 @@ export default function RunReview({ runId, onClose, onContinue, onReverted }) {
                 </ol>
               )}
               {tab === "reply" && <pre className="wf-out final">{data.reply || "No reply was saved."}</pre>}
+              {tab === "replay" && <RunReplay runId={runId} />}
             </div>
             <div className="cstate-foot">
               <button className="wf-btn danger" onClick={undoAll} disabled={!!busy || c.edits_applied === 0}>{busy === "undo" ? "Undoing…" : "Undo all changes"}</button>

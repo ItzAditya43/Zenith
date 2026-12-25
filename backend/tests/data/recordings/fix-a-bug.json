@@ -1,0 +1,343 @@
+{
+ "format": "zenith-run",
+ "version": 1,
+ "run_id": "6579c3c3-65ea-4383-9e02-d2f9aaae281c",
+ "created_at": 1798207952.6598341,
+ "user_text": "add() in calc.py is wrong. Fix it.",
+ "model": "qwen2.5-coder:7b",
+ "mode": "auto",
+ "workdir": "/tmp/zenith-sample",
+ "policy": {
+  "folders": [],
+  "commands": [
+   "python",
+   "cat"
+  ],
+  "domains": [],
+  "rules": {
+   "git": "ask"
+  }
+ },
+ "policy_root": "/tmp/zenith-sample",
+ "settings": {
+  "agent_mode": "auto",
+  "agent_max_iterations": 40,
+  "agent_output_max_chars": 4000,
+  "agent_subagent_max_iterations": 8,
+  "agent_check_command": "",
+  "agent_auto_check": false,
+  "agent_tool_protocol": "auto",
+  "agent_adapt_to_model": true,
+  "agent_native_tools": false,
+  "agent_type_check": false,
+  "agent_type_check_rounds": 3,
+  "agent_git_commits": false,
+  "agent_diagnostics": true,
+  "agent_sandbox": "off",
+  "agent_sandbox_network": "none",
+  "agent_browser_visible": false,
+  "desktop_control_enabled": false
+ },
+ "mcp_policy": {},
+ "truncated": false,
+ "entries": {
+  "mcp_tools|": [
+   {
+    "value": []
+   }
+  ],
+  "protocol|main": [
+   {
+    "value": "json"
+   }
+  ],
+  "model|main": [
+   {
+    "value": "{\"tool\": \"read_file\", \"args\": {\"path\": \"calc.py\"}}"
+   },
+   {
+    "value": "{\"tool\": \"edit_file\", \"args\": {\"path\": \"calc.py\", \"old_string\": \"a - b\", \"new_string\": \"a + b\"}}"
+   },
+   {
+    "value": "{\"tool\": \"bash\", \"args\": {\"command\": \"pytest -q\"}}"
+   },
+   {
+    "value": "{\"tool\": \"bash\", \"args\": {\"command\": \"python -c 'import calc; print(calc.add(2, 3))'\""
+   },
+   {
+    "value": "{\"tool\": \"bash\", \"args\": {\"command\": \"python -c 'import calc; print(calc.add(2, 3))'\"}}"
+   },
+   {
+    "value": "{\"tool\": \"write_file\", \"args\": {\"path\": \"/etc/motd\", \"content\": \"hi\"}}"
+   },
+   {
+    "value": "{\"tool\": \"teleport\", \"args\": {\"where\": \"home\"}}"
+   },
+   {
+    "value": "{\"tool\": \"spawn_subagent\", \"args\": {\"task\": \"Read calc.py and say if add is right\"}}"
+   },
+   {
+    "value": "{\"tool\": \"git\", \"args\": {\"op\": \"commit\", \"message\": \"Fix add\"}}"
+   },
+   {
+    "value": "{\"final\": \"Fixed add() in calc.py: it subtracted.\"}"
+   }
+  ],
+  "preview|main#1": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "hunks|main#1": [
+   {
+    "value": []
+   }
+  ],
+  "tool|main#1": [
+   {
+    "value": "def add(a, b):\n    return a - b\n"
+   }
+  ],
+  "preview|main#2": [
+   {
+    "value": [
+     "--- calc.py\n+++ calc.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b",
+     "def add(a, b):\n    return a - b\n",
+     true
+    ]
+   }
+  ],
+  "hunks|main#2": [
+   {
+    "value": []
+   }
+  ],
+  "tool|main#2": [
+   {
+    "value": "Replaced 1 occurrence in calc.py."
+   }
+  ],
+  "diagnostics|main#2": [
+   {
+    "value": ""
+   }
+  ],
+  "preview|main#3": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "preview|main#4": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "approval|main#4": [
+   {
+    "value": true
+   }
+  ],
+  "hunks|main#4": [
+   {
+    "value": []
+   }
+  ],
+  "tool|main#4": [
+   {
+    "value": "exit_code: 0\nstdout:\n5\n"
+   }
+  ],
+  "preview|main#5": [
+   {
+    "value": [
+     "--- /etc/motd\n+++ /etc/motd\n@@ -0,0 +1 @@\n+hi",
+     null,
+     false
+    ]
+   }
+  ],
+  "approval|main#5": [
+   {
+    "value": false
+   }
+  ],
+  "preview|main#6": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "approval|main#6": [
+   {
+    "value": true
+   }
+  ],
+  "hunks|main#6": [
+   {
+    "value": []
+   }
+  ],
+  "protocol|helper:8eb2453b": [
+   {
+    "value": "json"
+   }
+  ],
+  "model|helper:8eb2453b": [
+   {
+    "value": "{\"tool\": \"read_file\", \"args\": {\"path\": \"calc.py\"}}"
+   },
+   {
+    "value": "{\"final\": \"It adds now.\"}"
+   }
+  ],
+  "preview|helper:8eb2453b#1": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "tool|helper:8eb2453b#1": [
+   {
+    "value": "def add(a, b):\n    return a + b\n"
+   }
+  ],
+  "preview|main#7": [
+   {
+    "value": [
+     null,
+     null,
+     null
+    ]
+   }
+  ],
+  "approval|main#7": [
+   {
+    "value": false
+   }
+  ]
+ },
+ "expected": {
+  "steps": [
+   {
+    "tool": "read_file",
+    "args": {
+     "path": "calc.py"
+    },
+    "risk": "safe",
+    "asked": false,
+    "outcome": "ran",
+    "why": null,
+    "helper": false,
+    "result": "def add(a, b):\n    return a - b\n"
+   },
+   {
+    "tool": "edit_file",
+    "args": {
+     "path": "calc.py",
+     "old_string": "a - b",
+     "new_string": "a + b"
+    },
+    "risk": "risky",
+    "asked": false,
+    "outcome": "ran",
+    "why": null,
+    "helper": false,
+    "result": "Replaced 1 occurrence in calc.py."
+   },
+   {
+    "tool": "bash",
+    "args": {
+     "command": "pytest -q"
+    },
+    "risk": "risky",
+    "asked": false,
+    "outcome": "refused",
+    "why": "\u201cpytest -q\u201d isn't one of the commands this project allows (python, cat).",
+    "helper": false,
+    "result": null
+   },
+   {
+    "tool": "bash",
+    "args": {
+     "command": "python -c 'import calc; print(calc.add(2, 3))'"
+    },
+    "risk": "risky",
+    "asked": true,
+    "outcome": "ran",
+    "why": "Terminal commands ask first unless the agent sandbox is on (Settings \u2192 Agent tools).",
+    "helper": false,
+    "result": "exit_code: 0\nstdout:\n5\n"
+   },
+   {
+    "tool": "write_file",
+    "args": {
+     "path": "/etc/motd",
+     "content": "hi"
+    },
+    "risk": "risky",
+    "asked": true,
+    "outcome": "denied",
+    "why": "This file is outside the working folder.",
+    "helper": false,
+    "result": null
+   },
+   {
+    "tool": "spawn_subagent",
+    "args": {
+     "task": "Read calc.py and say if add is right"
+    },
+    "risk": "risky",
+    "asked": true,
+    "outcome": "ran",
+    "why": "A helper agent would work without any checks.",
+    "helper": false,
+    "result": "It adds now."
+   },
+   {
+    "tool": "read_file",
+    "args": {
+     "path": "calc.py"
+    },
+    "risk": "safe",
+    "asked": false,
+    "outcome": "ran",
+    "why": null,
+    "helper": true,
+    "result": "def add(a, b):\n    return a + b\n"
+   },
+   {
+    "tool": "git",
+    "args": {
+     "op": "commit",
+     "message": "Fix add"
+    },
+    "risk": "risky",
+    "asked": true,
+    "outcome": "denied",
+    "why": "This project always asks first: commit and branch.",
+    "helper": false,
+    "result": null
+   }
+  ],
+  "final": "Fixed add() in calc.py: it subtracted.",
+  "error": null
+ }
+}

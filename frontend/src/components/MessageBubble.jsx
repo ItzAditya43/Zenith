@@ -518,6 +518,17 @@ export default function MessageBubble({
           <PlanCard plan={message.plan} onDecision={onPlanDecision} />
         )}
 
+        {/* Reopened chats don't carry the steps themselves; the review has them. */}
+        {!isUser && !message.toolCalls?.length && message.agent_steps > 0 && message.parent_id && (
+          <div className="build-log">
+            <div className="build-log-header">
+              <Icon name="terminal" size={12} />
+              <span>{message.agent_steps} step{message.agent_steps === 1 ? "" : "s"}</span>
+              <button className="build-log-undo-all-btn" onClick={() => openRunReview(message.parent_id)}>Review</button>
+            </div>
+          </div>
+        )}
+
         {!isUser && message.toolCalls?.length > 0 && (
           <div className="build-log">
             <div className="build-log-header">

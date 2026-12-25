@@ -1199,6 +1199,15 @@ def _project_tool_policy(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE projects ADD COLUMN tool_policy TEXT")
 
 
+def _agent_recordings(conn: sqlite3.Connection) -> None:
+    """Agent runs as they can be replayed: compressed JSON, see run_tape.py."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS agent_recordings (
+            run_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, created_at REAL NOT NULL, data BLOB NOT NULL)"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_recordings_chat ON agent_recordings (conversation_id)")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1267,6 +1276,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (65, "trash", _trash),
     (66, "message_sources", _message_sources),
     (67, "project_tool_policy", _project_tool_policy),
+    (68, "agent_recordings", _agent_recordings),
 ]
 
 

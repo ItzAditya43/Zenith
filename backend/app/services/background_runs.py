@@ -290,6 +290,7 @@ def review(run_id: str) -> dict:
         msg = conn.execute("SELECT * FROM messages WHERE parent_id = ? AND role = 'assistant' ORDER BY created_at DESC LIMIT 1",
                            (run_id,)).fetchone()
         prompt = conn.execute("SELECT content FROM messages WHERE id = ?", (run_id,)).fetchone()
+        recorded = conn.execute("SELECT 1 FROM agent_recordings WHERE run_id = ?", (run_id,)).fetchone()
         bg = conn.execute("SELECT id, status, reviewed_at FROM background_runs WHERE run_id = ?", (run_id,)).fetchone()
     files: dict[str, dict] = {}
     commands, activity = [], []
@@ -326,4 +327,5 @@ def review(run_id: str) -> dict:
             "pending": sum(1 for a in activity if a["status"] == "pending"),
         },
         "background": dict(bg) if bg else None,
+        "replayable": recorded is not None,
     }

@@ -149,6 +149,7 @@ class ConfigPatch(StrictModel):
     research_max_iterations: int | None = Field(default=None, ge=2, le=30)
     research_plan_first: bool | None = None
     trace_store_prompts: bool | None = None
+    agent_record_runs: bool | None = None
     trash_days: int | None = Field(default=None, ge=0, le=365)
     trace_retention_days: int | None = Field(default=None, ge=1, le=365)
     council_models: list[str] | None = Field(default=None, max_length=6)

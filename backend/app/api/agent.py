@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -120,6 +121,48 @@ async def mark_background_reviewed(bid: str):
     if not background_runs.mark_reviewed(bid):
         raise HTTPException(404, "No such task.")
     return {"ok": True}
+
+
+class ReplayBody(BaseModel):
+    rules: Literal["now", "then"] = "now"  # today's settings and project limits, or the recorded ones
+    mode: Literal["manual", "semi", "auto", "full", "plan"] | None = None  # None = the mode it ran in
+
+
+@router.get("/runs/{run_id}/recording")
+async def download_recording(run_id: str):
+    """The recorded run as a file, for `python -m app.replay`. It holds what
+    the agent read and wrote."""
+    from fastapi.responses import JSONResponse
+
+    from app.services import run_tape
+    rec = await asyncio.to_thread(run_tape.load, run_id)
+    if not rec:
+        raise HTTPException(404, "This run wasn't recorded, or its recording has expired.")
+    rec.pop("conversation_id", None)
+    return JSONResponse(rec, headers={"Content-Disposition": f'attachment; filename="run-{run_id[:8]}.json"'})
+
+
+@router.post("/runs/{run_id}/replay")
+async def replay_run(run_id: str, body: ReplayBody):
+    """Play a run back through the agent as it is now, without a model and
+    without running anything, and say what would go differently."""
+    from app import replay
+    from app.db import storage
+    from app.services import mcp_service, run_tape, tool_policy
+
+    rec = await asyncio.to_thread(run_tape.load, run_id)
+    if not rec:
+        raise HTTPException(404, "This run wasn't recorded, or its recording has expired.")
+    policy = tool_policy.load(storage.get_conversation(rec["conversation_id"]))
+    try:
+        return await asyncio.to_thread(
+            replay.replay_run, rec, current=body.rules == "now", mode=body.mode, settings=settings.all(),
+            policy=policy.as_dict() if policy else None, policy_root=policy.root if policy else None,
+            mcp_policy={name: mcp_service.policy_for(name) for name in rec.get("mcp_policy") or {}})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
 
 
 @router.get("/runs/{run_id}/review")

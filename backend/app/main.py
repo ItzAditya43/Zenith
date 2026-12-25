@@ -69,8 +69,9 @@ async def _orphan_sweeper(interval_seconds: int) -> None:
             _t0 = time.monotonic()
             try:
                 removed = await asyncio.to_thread(sweep_orphans)
-                from app.services import trace_service, trash_service
+                from app.services import run_tape, trace_service, trash_service
                 await asyncio.to_thread(trace_service.prune, int(settings.get("trace_retention_days", 30)))
+                await asyncio.to_thread(run_tape.prune, int(settings.get("trace_retention_days", 30)))
                 await asyncio.to_thread(trash_service.purge_expired)
                 if removed:
                     log.info("upload.sweeper_tick", removed=removed)

@@ -6,6 +6,13 @@ knows where to reach it; ZENITH_DATA_DIR (or the legacy CORTEX_DATA_DIR) should
 be set by the shell to the platform's app-data directory before launch.
 """
 import os
+import sys
+
+if len(sys.argv) == 3 and sys.argv[1] == "--replay":
+    # A replay of a recorded agent run, started by the running app. It needs
+    # its own data folder set before anything else is imported.
+    from app.replay import child
+    raise SystemExit(child(sys.argv[2]))
 
 import uvicorn
 

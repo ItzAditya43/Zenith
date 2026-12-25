@@ -6124,6 +6124,24 @@ html[data-reduce-motion] .brand-anim * { animation: none !important; }
 .rr-timeline li { flex-wrap: wrap; } .rr-args { color: var(--text-tertiary); font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 @media (max-width: 760px) { .tasks-body, .rr-files { grid-template-columns: 1fr; } .tasks-list { max-height: 200px; border-right: 0; border-bottom: 1px solid var(--border-hairline); } }
 
+.rp-intro { margin: 0 0 12px; max-width: 74ch; }
+.rp-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.rp-head { margin: 0 0 8px; font-size: var(--text-sm); color: var(--text-primary); }
+.rp-head::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: var(--signal-code); }
+.rp-head.warn::before { background: var(--signal-voice); }
+.rp-steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--text-secondary); }
+.rp-steps li { padding: 7px 12px; border: 1px solid transparent; border-radius: 10px; }
+.rp-steps li.is-different { border-color: color-mix(in srgb, var(--signal-voice) 45%, var(--border-soft)); background: var(--bg-panel-raised); }
+.rp-step { display: flex; align-items: center; gap: 10px; } .rp-step strong { color: var(--text-primary); font-weight: 500; }
+.rp-step code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-step em { font-style: normal; color: var(--text-tertiary); max-width: 45%; text-align: right; }
+.rp-steps dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 2px; line-height: 1.5; }
+.rp-steps dt { color: var(--text-tertiary); } .rp-steps dd { margin: 0; min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.rp-steps dd code { display: block; font-family: var(--font-mono); font-size: 11px; }
+.rp-steps dd pre { margin: 0; max-height: 140px; overflow: auto; font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; }
+.rp-end h4 { margin: 14px 0 6px; font-size: var(--text-xs); color: var(--text-secondary); }
+.rp-file { margin-top: 18px; } .rp-file a { color: var(--signal-general); }
+
 /* ===== Manage chats ===== */
 .chatmgr { width: min(860px, calc(100vw - 2rem)); height: min(760px, 88vh); display: flex; flex-direction: column; overflow: hidden; }
 .chatmgr-row { display: flex; gap: 8px; }

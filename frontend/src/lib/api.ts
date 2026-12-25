@@ -304,6 +304,13 @@ export const api = {
   cancelBackgroundRun: (id: string) => request(`/api/agent/background/${id}/cancel`, { method: "POST" }),
   markBackgroundReviewed: (id: string) => request(`/api/agent/background/${id}/reviewed`, { method: "POST" }),
   reviewRun: (runId: string) => request(`/api/agent/runs/${runId}/review`).then((r) => r.json()),
+  recordingUrl: (runId: string) => `${BASE}/api/agent/runs/${runId}/recording`,
+  replayRun: (runId: string, rules: "now" | "then", mode: string | null = null) =>
+    request(`/api/agent/runs/${runId}/replay`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rules, mode }),
+    }).then((r) => r.json()),
 
   getConversationState: (id: string) => request(`/api/conversations/${id}/state`).then((r) => r.json()),
   saveConversationState: (id: string, state: unknown) =>

@@ -213,6 +213,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "companion_conversation_id": "",
     "companion_spot": None,          # [right, bottom] of the window on screen, once you've moved it
     "companion_mode": "manual",      # "manual": asks before each action · "auto": works alone, asks for the risky ones
+    "agent_record_runs": True,       # keep recent runs replayable (run_tape.py), for as long as traces
     "agent_background_concurrency": 1,
     "agent_type_check": False,        # after each edit, run the project's type checker and feed errors back
     "agent_type_check_rounds": 3,     # at most this many type-check rounds per agent run  # background tasks running at once (never two in one chat)

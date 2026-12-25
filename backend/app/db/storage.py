@@ -543,6 +543,15 @@ def get_messages(conversation_id: str, active_only: bool = True) -> list[dict]:
         return [_row_to_message(r) for r in rows]
 
 
+def agent_steps(conversation_id: str) -> dict[str, int]:
+    """How many tool calls each agent run in this chat made, by run id (the
+    message that started it)."""
+    with _conn() as conn:
+        rows = conn.execute("SELECT run_id, COUNT(*) AS n FROM tool_calls WHERE conversation_id = ? AND run_id IS NOT NULL"
+                            " GROUP BY run_id", (conversation_id,)).fetchall()
+    return {r["run_id"]: r["n"] for r in rows}
+
+
 def get_message(message_id: str) -> dict | None:
     with _conn() as conn:
         row = conn.execute("SELECT * FROM messages WHERE id = ?", (message_id,)).fetchone()

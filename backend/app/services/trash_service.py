@@ -37,7 +37,7 @@ DEFAULT_DAYS = 30
 _CHAT_TABLES = ("messages", "attachments", "agent_checkpoints", "message_feedback", "conversation_summaries")
 # Not needed to restore a chat (they're left in place, keyed by its id), but
 # they hold its content, so they go when it's deleted for good.
-_CHAT_LEFTOVERS = ("tool_calls", "turn_traces", "background_runs")
+_CHAT_LEFTOVERS = ("tool_calls", "turn_traces", "background_runs", "agent_recordings")
 
 
 def days() -> int:

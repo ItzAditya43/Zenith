@@ -35,6 +35,11 @@ async def test_queued_run_finishes_and_is_reviewable(agent):  # noqa: F811
     msgs = storage.get_messages(agent["conv"])
     assert msgs[-1]["role"] == "assistant" and msgs[-1]["content"] == "Changed the greeting."
 
+    # A reopened chat can still find its way to the review.
+    from app.api.chat import conversation_messages
+    shown = await conversation_messages(agent["conv"])
+    assert [m.get("agent_steps") for m in shown] == [None, 1]
+
     rev = br.review(done["run_id"])
     assert rev["prompt"] == "change the greeting" and rev["reply"] == "Changed the greeting."
     assert rev["files"][0]["path"] == "hello.py" and rev["files"][0]["applied"]

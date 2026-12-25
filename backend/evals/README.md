@@ -21,6 +21,11 @@ Small models are noisy, so use `--repeat 3` or more before comparing models. Add
 `evals/data/*.json*` or `AGENT_TASKS` in `__main__.py`. `tests/test_evals_harness.py`
 checks that every agent task accepts its reference solution and rejects the unsolved state.
 
+To check that a change to the agent didn't alter how past runs go, no model is needed: open a run's review, choose
+Replay → Download recording, and run `python -m app.replay run.json` (exit code 1 if anything differs). Recordings in
+`tests/data/recordings/` are replayed by the test suite. They contain what the agent read and wrote, so check them
+before committing one.
+
 The quick benchmark in Settings → Model routing → Test your models is separate: short, rule-checked tasks for choosing
 models, run from the app.
 

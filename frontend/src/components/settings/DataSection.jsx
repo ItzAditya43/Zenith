@@ -167,6 +167,19 @@ function TracePrivacy() {
         </button>
       </div>
       <div className="setting-row">
+        <div className="setting-meta">
+          <span className="setting-label">Record agent runs</span>
+          <span className="setting-hint">
+            Lets you replay a run from its review, without a model. A recording holds what the agent read and wrote,
+            stays on this computer, and is deleted along with old traces.
+          </span>
+        </div>
+        <button className={`switch ${cfg.agent_record_runs !== false ? "switch-on" : ""}`} role="switch" aria-checked={cfg.agent_record_runs !== false}
+          aria-label="Record agent runs" onClick={() => set({ agent_record_runs: cfg.agent_record_runs === false })}>
+          <span className="switch-thumb" />
+        </button>
+      </div>
+      <div className="setting-row">
         <div className="setting-meta"><span className="setting-label">Keep traces for</span></div>
         <input type="number" className="settings-input" style={{ flex: "0 0 90px" }} min={1} max={365}
           aria-label="Days to keep traces" defaultValue={cfg.trace_retention_days || 30}
