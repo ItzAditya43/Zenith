@@ -607,6 +607,7 @@ export default function App() {
     };
   }, []);
 
+  const creatingChat = useRef(false); // a "New chat" click is waiting for the backend
   useEffect(() => {
     // The bundled backend can take a while to boot on a first launch or a
     // slower machine. Retry with a capped backoff for as long as this window
@@ -617,13 +618,15 @@ export default function App() {
       try {
         const list = await api.listConversations();
         if (cancelled) return;
-        setConversations(list);
         if (list.length > 0) {
+          setConversations(list);
           selectConversation(list[0].id);
         } else {
           const conv = await api.createConversation();
-          setConversations([conv]);
-          setActiveId(conv.id);
+          if (cancelled) return;
+          // You may have started a chat yourself meanwhile: keep it open.
+          setConversations((cs) => (cs.some((c) => c.id === conv.id) ? cs : [...cs, conv]));
+          setActiveId((current) => current ?? (creatingChat.current ? null : conv.id));
         }
         setConnectionError(null);
         setRetryAttempt(0);
@@ -755,10 +758,25 @@ export default function App() {
   };
 
   const handleCreate = async (projectId = null) => {
-    const conv = await api.createConversation("New chat", projectId);
+    // Leave the old chat at once. The composer waits for the new one, so a
+    // quick message can't go to the previous chat or be cleared away when
+    // the new chat arrives.
+    const previous = activeId;
+    creatingChat.current = true;
+    setActiveId(null);
+    setMessages([]);
+    let conv;
+    try {
+      conv = await api.createConversation("New chat", projectId);
+    } catch (err) {
+      showToast(err.message || "Couldn't start a new chat.", "error");
+      if (previous) selectConversation(previous);
+      return;
+    } finally {
+      creatingChat.current = false;
+    }
     setConversations((c) => [conv, ...c]);
     setActiveId(conv.id);
-    setMessages([]);
     if (window.innerWidth <= 720) setSidebarCollapsed(true); // phones: drawer closes after choosing
   };
 

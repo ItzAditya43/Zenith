@@ -18,8 +18,30 @@ test.beforeEach(async ({ page }) => {
   });
   await patchConfig(page, { agent_enabled: false, memory_enabled: false });
   await page.goto("/");
-  await page.locator(".new-chat-btn").click();
+  await newChat(page);
 });
+
+/** Click "New chat" and return the chat it made. Asking the API for the
+ * newest chat right after the click can still return the previous one. */
+async function newChat(page: Page): Promise<string> {
+  // On a first run the app makes a chat of its own; let that finish first.
+  await expect(page.locator(".conversation-item-active")).toBeVisible({ timeout: 15_000 });
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/conversations" && r.request().method() === "POST");
+  await page.locator(".new-chat-btn").click();
+  return (await (await created).json()).id;
+}
+
+/** A new agent chat working in its own temporary folder. */
+async function agentChat(page: Page, prefix: string): Promise<string> {
+  const workdir = mkdtempSync(join(tmpdir(), prefix));
+  await patchConfig(page, { agent_enabled: true, agent_mode: "manual", agent_sandbox: "off" });
+  await page.reload();
+  const id = await newChat(page);
+  expect((await page.request.patch(`${API}/api/conversations/${id}/workdir`, { data: { workdir } })).ok()).toBeTruthy();
+  await page.locator(".mode-picker-btn").click();
+  await page.getByRole("option", { name: /Agent/ }).click();
+  return workdir;
+}
 
 async function send(page: Page, text: string) {
   const box = page.locator("textarea").first();
@@ -30,6 +52,21 @@ async function send(page: Page, text: string) {
 test("sends a message and streams the reply", async ({ page }) => {
   await send(page, "Hello from the e2e suite");
   await expect(page.getByText("Echo: Hello from the e2e suite")).toBeVisible();
+});
+
+test("a message sent right after New chat goes to the new chat and stays on screen", async ({ page }) => {
+  await send(page, "First chat");
+  await expect(page.getByText("Echo: First chat")).toBeVisible();
+  const slow = "**/api/conversations";
+  await page.route(slow, async (r) => {
+    if (r.request().method() === "POST") await new Promise((d) => setTimeout(d, 700));
+    await r.continue();
+  });
+  await page.locator(".new-chat-btn").click();
+  await send(page, "Quick message"); // typed at once; Send becomes available when the chat exists
+  await expect(page.getByText("Echo: Quick message")).toBeVisible();
+  await expect(page.getByText("Echo: First chat")).toHaveCount(0);
+  await page.unroute(slow);
 });
 
 test("slash command autocompletes and is stripped before sending", async ({ page }) => {
@@ -57,18 +94,7 @@ test("answers from an uploaded document via RAG", async ({ page }) => {
 });
 
 test("agent mode pauses for approval and writes the file once approved", async ({ page }) => {
-  const workdir = mkdtempSync(join(tmpdir(), "zenith-e2e-agent-"));
-  await patchConfig(page, { agent_enabled: true, agent_mode: "manual", agent_sandbox: "off" });
-  await page.reload();
-  await page.locator(".new-chat-btn").click();
-
-  // Bind a working directory to the new conversation through the API.
-  const convs = await (await page.request.get(`${API}/api/conversations`)).json();
-  const convId = (convs[0] ?? convs.conversations?.[0]).id;
-  expect((await page.request.patch(`${API}/api/conversations/${convId}/workdir`, { data: { workdir } })).ok()).toBeTruthy();
-
-  await page.locator(".mode-picker-btn").click();
-  await page.getByRole("option", { name: /Agent/ }).click();
+  const workdir = await agentChat(page, "zenith-e2e-agent-");
   await send(page, "Please create the e2e file");
 
   const approve = page.getByRole("button", { name: /^Approve$/ });
@@ -83,16 +109,7 @@ test("agent mode pauses for approval and writes the file once approved", async (
 });
 
 test("agent mode denial leaves the filesystem untouched", async ({ page }) => {
-  const workdir = mkdtempSync(join(tmpdir(), "zenith-e2e-deny-"));
-  await patchConfig(page, { agent_enabled: true, agent_mode: "manual", agent_sandbox: "off" });
-  await page.reload();
-  await page.locator(".new-chat-btn").click();
-  const convs = await (await page.request.get(`${API}/api/conversations`)).json();
-  const convId = (convs[0] ?? convs.conversations?.[0]).id;
-  await page.request.patch(`${API}/api/conversations/${convId}/workdir`, { data: { workdir } });
-
-  await page.locator(".mode-picker-btn").click();
-  await page.getByRole("option", { name: /Agent/ }).click();
+  const workdir = await agentChat(page, "zenith-e2e-deny-");
   await send(page, "Please create the e2e file");
   await page.getByRole("button", { name: /^Deny$/ }).click();
   await expect(page.getByText("Okay, I skipped writing the file.")).toBeVisible();
@@ -127,15 +144,7 @@ test("command palette opens and runs an action", async ({ page }) => {
 });
 
 test("agent approval works from the keyboard (y)", async ({ page }) => {
-  const workdir = mkdtempSync(join(tmpdir(), "zenith-e2e-key-"));
-  await patchConfig(page, { agent_enabled: true, agent_mode: "manual", agent_sandbox: "off" });
-  await page.reload();
-  await page.locator(".new-chat-btn").click();
-  const convs = await (await page.request.get(`${API}/api/conversations`)).json();
-  const convId = (convs[0] ?? convs.conversations?.[0]).id;
-  await page.request.patch(`${API}/api/conversations/${convId}/workdir`, { data: { workdir } });
-  await page.locator(".mode-picker-btn").click();
-  await page.getByRole("option", { name: /Agent/ }).click();
+  const workdir = await agentChat(page, "zenith-e2e-key-");
   await send(page, "Please create the e2e file");
   await expect(page.getByRole("button", { name: /^Approve$/ })).toBeVisible();
   await page.locator("textarea").first().blur();

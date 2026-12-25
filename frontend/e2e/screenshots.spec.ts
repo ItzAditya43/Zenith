@@ -21,9 +21,10 @@ test("readme screenshots", async ({ page }) => {
   await page.goto("/");
 
   const box = page.locator("textarea").first();
+  // Take the id from the reply to this click: the list can still show the previous chat.
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/conversations" && r.request().method() === "POST");
   await page.locator(".new-chat-btn").click();
-  const convs = await (await page.request.get(`${API}/api/conversations`)).json();
-  const convId = (convs[0] ?? convs.conversations?.[0]).id;
+  const convId = (await (await created).json()).id;
   await page.request.patch(`${API}/api/conversations/${convId}/workdir`, { data: { workdir: mkdtempSync(join(tmpdir(), "zenith-shot-agent-")) } });
   await page.locator(".mode-picker-btn").click();
   await page.getByRole("option", { name: /Agent/ }).click();

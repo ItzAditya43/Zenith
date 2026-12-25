@@ -7,7 +7,9 @@ import { defineConfig, devices } from "@playwright/test";
 // backend/requirements.txt installed (defaults to `python3`).
 const PY = process.env.E2E_PYTHON || "python3";
 const BACKEND = "http://127.0.0.1:8421";
-const FRONTEND = "http://127.0.0.1:5174";
+// Set E2E_FRONTEND_PORT when something else is using 5174.
+const FRONTEND_PORT = process.env.E2E_FRONTEND_PORT || "5174";
+const FRONTEND = `http://127.0.0.1:${FRONTEND_PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -45,11 +47,11 @@ export default defineConfig({
       env: {
         ZENITH_DATA_DIR: `${process.cwd()}/e2e/.data`,
         OLLAMA_HOST: "http://127.0.0.1:11555",
-        CORS_ALLOW_ORIGINS: `${FRONTEND},http://localhost:5174`,
+        CORS_ALLOW_ORIGINS: `${FRONTEND},http://localhost:${FRONTEND_PORT}`,
       },
     },
     {
-      command: "npx vite --host 127.0.0.1 --port 5174 --strictPort",
+      command: `npx vite --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort`,
       url: FRONTEND,
       reuseExistingServer: false,
       env: { VITE_API_BASE: BACKEND },

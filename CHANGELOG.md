@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- On a first run, a message sent right after opening Zenith or pressing New chat could disappear from view (it was saved). New chats now open at once and nothing is cleared after you've sent something.
+
 ## [1.4.1] — 2026-12-25
 
 ### Fixed
