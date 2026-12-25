@@ -5,6 +5,7 @@
   POST   /api/providers               create or update {id, name, kind, base_url, api_key?, models?, enabled?}
   DELETE /api/providers/{id}
   POST   /api/providers/{id}/test     list its models: proves the URL and key work
+  POST   /api/providers/connect       paste a key: detect, check, save, optionally make API models first
   POST   /api/providers/check         guided check: address, reach, key, models, a real reply (+tools, embeddings)
 """
 from __future__ import annotations
@@ -77,6 +78,44 @@ class CheckBody(StrictModel):
     api_key: str | None = Field(default=None, max_length=500)
     model: str | None = Field(default=None, max_length=200)
     thorough: bool = False
+
+
+class ConnectBody(StrictModel):
+    api_key: str = Field(min_length=8, max_length=500)
+    provider: str | None = Field(default=None, max_length=32)
+    use_first: bool = False
+
+
+@router.post("/connect")
+async def connect(body: ConnectBody):
+    """Paste a key, get a working setup: work out whose key it is, check it
+    with a real reply, save it and (with `use_first`) make API models the
+    ones Zenith reaches for. Nothing is saved unless the check passes."""
+    from app.core.config import settings
+    from app.services import provider_check
+    from app.services.router import ModelRegistry, ModelRouter
+
+    pid = body.provider or providers.detect_provider(body.api_key)
+    preset = providers.preset(pid or "")
+    if not preset or not preset.get("needs_key"):
+        return {"ok": False, "need_provider": True, "steps": [],
+                "choices": [{"id": p["id"], "name": p["name"]} for p in providers.PRESETS if p.get("needs_key")]}
+    entry = {"id": preset["id"], "name": preset["name"], "kind": preset["kind"], "base_url": preset["base_url"],
+             "api_key": body.api_key}
+    result = await provider_check.check(entry)
+    if not result["ok"]:
+        return {**result, "provider": preset["id"], "name": preset["name"]}
+    old = providers.get(preset["id"]) or {}
+    providers.save({**{k: old[k] for k in ("models", "roles", "price_in", "price_out", "monthly_limit") if old.get(k)}, **entry})
+    if body.use_first:
+        allowed = [x for x in settings.get("routing_allowed_providers") or [] if x not in ("*", preset["id"])]
+        settings.update({"routing_policy": "api_first", "routing_allowed_providers": [preset["id"], *allowed]})
+    registry = ModelRegistry()
+    installed = await registry.models(force=True)
+    match = ModelRouter(registry=registry)._match_capability  # noqa: SLF001
+    picks = {role: match(role, installed) for role in ("general", "code", "reasoning", "small_fast", "vision", "embedding")}
+    return {"ok": True, "provider": preset["id"], "name": preset["name"], "steps": result["steps"],
+            "models": len(result["models"]), "first": body.use_first, "picks": picks}
 
 
 @router.post("/check")

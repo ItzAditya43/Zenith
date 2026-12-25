@@ -2,12 +2,18 @@
 
 # Zenith
 
-A self-hosted AI workspace that runs on your own hardware with your own
-[Ollama](https://ollama.com) models. It covers chat, a coding agent that asks
-before it acts, desktop control, document Q&A, deep research, long-term
-memory, voice and image generation, and it can use API models (OpenAI,
-Claude, Gemini and more) alongside local ones. Nothing leaves your machine unless you turn on a feature
-that needs the web.
+A self-hosted AI workspace you own: chat, a coding agent that asks before it
+acts, desktop control, document Q&A, deep research, long-term memory, voice
+and image generation.
+
+**Bring an API key or run models yourself.** Paste a key (Claude, OpenAI,
+Gemini, OpenRouter, Groq and more) and Zenith sets itself up, or use local
+models through [Ollama](https://ollama.com). With both, API models can lead
+while local ones cover outages, offline use and document search.
+
+Your chats, files and memory stay on your machine. Messages leave it only for
+the API or cloud models you allow and for web access you turn on, and
+"Only this machine" blocks remote models completely.
 
 Run it with Docker, install it as a desktop app (Tauri), or open it from your
 phone over your LAN or Tailscale.

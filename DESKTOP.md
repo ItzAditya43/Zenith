@@ -31,8 +31,8 @@ Tauri *sidecar* so end users don't need Python.
 - **Launch:** a normal app icon. The shell spawns the backend sidecar on
   `127.0.0.1:8420`, then shows the window (the built frontend).
 - **Persistence:** the SQLite DB lives in the OS app-data dir
-  (`~/Library/Application Support/dev.zenith.app` on macOS,
-  `%APPDATA%/dev.zenith.app` on Windows, `~/.local/share/dev.zenith.app` on
+  (`~/Library/Application Support/dev.zenith.desktop` on macOS,
+  `%APPDATA%/dev.zenith.desktop` on Windows, `~/.local/share/dev.zenith.desktop` on
   Linux). Closing the app never wipes anything — same persistence model as the
   Docker volume today.
 - **Ollama stays external.** Model weights are far too large to bundle; the app

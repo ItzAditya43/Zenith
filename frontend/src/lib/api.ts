@@ -231,6 +231,8 @@ export const api = {
   rotateApiKey: (id: string) => request(`/api/api-keys/${id}/rotate`, { method: "POST" }).then((r) => r.json()),
   revokeApiKey: (id: string) => request(`/api/api-keys/${id}`, { method: "DELETE" }),
   setupStatus: () => request("/api/setup/status").then((r) => r.json()),
+  connectProvider: (body: Record<string, unknown>) =>
+    request("/api/providers/connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()),
   checkProvider: (body: Record<string, unknown>) =>
     request("/api/providers/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()),
   renderTemplate: (template: string, values: Record<string, string>) =>
@@ -597,6 +599,7 @@ export const api = {
       method: "DELETE",
     }).then((r) => r.json()),
 
+  hardwareFits: () => request("/api/hardware/fits").then((r) => r.json()),
   hardwareReport: () => request("/api/hardware").then((r) => r.json()),
   modelLibrary: (q = "", category = "") =>
     request(`/api/models/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}`).then((r) => r.json()),

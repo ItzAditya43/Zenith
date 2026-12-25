@@ -37,8 +37,8 @@
     ],
     "resources": [],
     "category": "Productivity",
-    "shortDescription": "Self-hosted local AI chat for Ollama",
-    "longDescription": "Zenith is a local-first AI chat client that runs against your own Ollama models. No cloud, no accounts.",
+    "shortDescription": "Your own AI workspace, with API or local models",
+    "longDescription": "Zenith is a self-hosted AI workspace: chat, a coding agent, research and memory. Use an API key or your own local models. Your data stays on your computer, with no Zenith account.",
     "createUpdaterArtifacts": true
   },
   "plugins": {

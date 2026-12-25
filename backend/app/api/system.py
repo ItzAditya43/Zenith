@@ -726,6 +726,14 @@ async def web_search_test():
     return await web_service.test_search()
 
 
+@router.get("/hardware/fits")
+async def hardware_fits(ram_gb: float | None = None, vram_gb: float | None = None):
+    """Model sizes this machine (or one with the given memory) can run, with rough speeds."""
+    from app.services import hardware_service
+
+    return await asyncio.to_thread(hardware_service.what_fits, ram_gb, vram_gb)
+
+
 @router.get("/hardware")
 async def hardware_report():
     """Detected CPU/RAM/GPU + a fit rating for installed models and a

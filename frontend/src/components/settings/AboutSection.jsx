@@ -6,10 +6,10 @@ export default function AboutSection() {
       <img src="/icon-192.png" alt="Zenith" className="about-logo" />
       <h3 className="settings-section-title">Zenith</h3>
       <p className="settings-section-desc">
-        A local-first AI cockpit — chat, agent tools, email, calendar, notes, research,
-        and multi-device sync, all running on your own machine. No cloud, no accounts.
+        Your own AI workspace: chat, agent tools, email, calendar, notes and research. Use an API
+        key or local models. Your data is stored on this machine, with no Zenith account.
       </p>
-      <p className="setting-hint">Version {typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev"} · built on Ollama</p>
+      <p className="setting-hint">Version {typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev"}</p>
     </section>
   );
 }

@@ -94,7 +94,7 @@ def provider_of(name: str) -> str:
 
 def routing_policy() -> str:
     pol = str(settings.get("routing_policy") or "")
-    if pol in ("manual_remote", "allow_selected", "local_only"):
+    if pol in ("api_first", "manual_remote", "allow_selected", "local_only"):
         return pol
     # Before the policy setting existed, one switch allowed every remote model.
     return "allow_selected" if settings.get("route_to_cloud_models", False) else "manual_remote"
@@ -104,7 +104,7 @@ def auto_allowed(name: str, role: str | None = None) -> bool:
     """May automatic routing (and background jobs) use this model?"""
     if not is_cloud_model(name):
         return True
-    if routing_policy() != "allow_selected":
+    if routing_policy() not in ("allow_selected", "api_first"):
         return False
     allowed = settings.get("routing_allowed_providers") or []
     if settings.get("route_to_cloud_models", False) and not settings.get("routing_policy"):
@@ -191,6 +191,55 @@ def _best_fit(names: list[str]) -> str:
         return (_FIT_RANK[_fit(p, budget)], -(p or 0.0), idx)
 
     return min(enumerate(names), key=key)[1]
+
+
+# Listed by APIs next to chat models, but no use for a chat turn.
+_NOT_CHAT = re.compile(
+    r"embed|whisper|tts|audio|realtime|transcri|dall-e|imagen|image|veo|sora|moderation|guard|rerank|"
+    r"computer-use|-base$|babbage|davinci|instruct-0", re.IGNORECASE)
+_CHEAP = re.compile(r"mini|flash|haiku|nano|lite|small|instant|[-_:]8b", re.IGNORECASE)
+_PREMIUM = re.compile(r"opus|fable|ultra|[-_]pro\b|[-_]max\b|deep-research", re.IGNORECASE)
+_UNSTABLE = re.compile(r"preview|exp\b|beta|alpha|\d{4}-\d{2}-\d{2}|-\d{4}$|-\d{8}$", re.IGNORECASE)
+_VERSION = re.compile(r"(?<![\d.])(\d{1,2})(?:[.-](\d{1,2})(?!\d))?(?!\d|b\b|k\b)", re.IGNORECASE)
+
+
+def _version(name: str) -> float:
+    m = _VERSION.search(name)
+    return float(f"{m.group(1)}.{m.group(2) or 0}") if m else 0.0
+
+
+def best_remote(role: str, names: list[str]) -> str | None:
+    """The API model to use for a role in "API first" mode, judged by name:
+    quick replies get a cheap model, everything else a mid-priced one. The
+    most expensive tier is never picked automatically — pin it if you want
+    it. Within a tier: providers in the order you allowed them, then stable
+    over preview releases, then the newest version."""
+    from app.services import providers
+
+    allowed = [str(x) for x in settings.get("routing_allowed_providers") or []]
+
+    def caps(n: str) -> frozenset[str]:
+        return providers.guess_capabilities(n.split("::", 1)[-1])
+
+    pool = [n for n in names if is_cloud_model(n) and not _NOT_CHAT.search(n.split("::", 1)[-1])]
+    if role == "vision":
+        pool = [n for n in pool if "vision" in caps(n) or "vision" in _model_caps.get(n, frozenset())]
+    if not pool:
+        return None
+
+    def tier(n: str) -> int:
+        bare = n.split("::", 1)[-1]
+        kind = 0 if _CHEAP.search(bare) else 2 if _PREMIUM.search(bare) else 1
+        return {0: 0, 1: 1, 2: 2}[kind] if role == "small_fast" else {1: 0, 0: 1, 2: 2}[kind]
+
+    def key(item: tuple[int, str]) -> tuple:
+        idx, n = item
+        prov, bare = provider_of(n), n.split("::", 1)[-1]
+        coder = 0 if role == "code" and re.search(r"cod(e|ex|er|estral)|devstral", bare, re.I) else 1
+        return (allowed.index(prov) if prov in allowed else len(allowed), tier(n), coder,
+                1 if _UNSTABLE.search(bare) else 0, -_version(bare), len(bare), idx)
+
+    return min(enumerate(pool), key=key)[1]
 
 
 class ModelRegistry:
@@ -298,6 +347,13 @@ class ModelRouter:
                 return override
             log.warning("routing.pinned_model_unavailable", role=role, model=override)
         installed = [n for n in installed if not model_health.is_unavailable(n) and auto_allowed(n, role)]
+        if routing_policy() == "api_first" and role != "embedding":
+            # Embeddings stay local when they can: every search would
+            # otherwise send your documents out and re-index on a switch.
+            remote = best_remote(role, installed)
+            if remote:
+                return remote
+            installed = [n for n in installed if not is_cloud_model(n)] or installed
 
         keywords = settings.get("capability_keywords", {}).get(role, [])
         matches = [n for n in installed if any(kw in n.lower() for kw in keywords)]
@@ -403,13 +459,13 @@ class ModelRouter:
         if not installed:
             if await self.registry.all_models():
                 raise OllamaError(
-                    "No local models installed — only Ollama Cloud models, which Zenith won't use "
-                    "automatically. Pull a local one (e.g. `ollama pull llama3.2:3b`), pin a cloud model "
-                    "in Settings → Model routing, or enable 'Use cloud models for automatic routing'."
+                    "Only API or Ollama Cloud models are available, and Zenith isn't allowed to pick those by "
+                    "itself. Choose \"API models first\" in Settings → Model routing, pick a model by hand, or "
+                    "pull a local one (`ollama pull llama3.2:3b`)."
                 )
             raise OllamaError(
-                "No models found on this Ollama instance. Run `ollama pull llama3.2` "
-                "(and `ollama pull llava` for images) then try again."
+                "No models to use yet. Add an API key in Settings → Providers, or run a local model "
+                "with Ollama (`ollama pull llama3.2:3b`)."
             )
 
         # --- hard constraints first: the input shape decides the bucket ---

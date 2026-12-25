@@ -186,6 +186,27 @@ def delete(provider_id: str) -> bool:
     return True
 
 
+# --- paste-a-key setup ---------------------------------------------------------
+
+# Keys that say who they belong to. A key is only ever sent to the provider
+# it names: when the prefix is ambiguous we ask, rather than try it on several
+# companies' servers.
+_KEY_PREFIXES: list[tuple[str, str]] = [
+    ("sk-ant-", "anthropic"), ("sk-or-", "openrouter"), ("sk-proj-", "openai"), ("sk-svcacct-", "openai"),
+    ("gsk_", "groq"), ("AIza", "gemini"), ("xai-", "xai"), ("tgp_", "together"),
+]
+
+
+def detect_provider(api_key: str) -> str | None:
+    """The preset a key belongs to, or None when its shape doesn't say."""
+    key = (api_key or "").strip()
+    return next((pid for prefix, pid in _KEY_PREFIXES if key.startswith(prefix)), None)
+
+
+def preset(provider_id: str) -> dict[str, Any] | None:
+    return next((p for p in PRESETS if p["id"] == provider_id), None)
+
+
 # --- names ---------------------------------------------------------------------
 
 def split(name: str) -> tuple[dict, str] | None:

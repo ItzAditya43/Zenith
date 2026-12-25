@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import Icon from "./Icon.jsx";
+import QuickConnect from "./QuickConnect.jsx";
 
 /** An optional "Get started" card on the home screen: a readiness check
  * with copyable fixes when something's missing, and a few next steps that
@@ -27,7 +28,7 @@ export default function GetStarted({ onOpenSettings, onOpenCode, onOpenTour, onF
   try { themed = !!localStorage.getItem("zenith-theme"); } catch { /* ignore */ }
   const p = data.progress;
   const steps = [
-    { id: "model", done: data.ready_to_chat, title: "Have a model to chat with", text: "A local model from Ollama, or an API provider.",
+    { id: "model", done: data.ready_to_chat, title: "Have a model to chat with", text: "Paste an API key above, or download a local model.",
       action: ["Browse models", () => onOpenSettings("models")], alt: ["Add a provider", () => onOpenSettings("providers")] },
     { id: "chat", done: p.chatted, title: "Send a first message", text: "Ask anything — Zenith picks a fitting model.", action: ["Start typing", onFocusComposer] },
     { id: "file", done: p.file, title: "Try a file", text: "Paste an image or drop a PDF into the message box." },
@@ -71,6 +72,12 @@ export default function GetStarted({ onOpenSettings, onOpenCode, onOpenTour, onF
             </li>
           ))}
         </ul>
+      )}
+      {!data.has_api && (!data.ready_to_chat || data.suggest?.path === "api") && (
+        <div className="getstarted-connect">
+          <p>{data.suggest?.why}</p>
+          <QuickConnect onConnected={() => api.setupStatus().then(setData).catch(() => {})} />
+        </div>
       )}
       <ol className="getstarted-steps">
         {steps.map((s) => (

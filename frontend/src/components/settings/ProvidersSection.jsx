@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { confirmDialog } from "../../lib/dialogs.js";
 import Icon from "../Icon.jsx";
+import QuickConnect from "../QuickConnect.jsx";
 import Select from "../Select.jsx";
 import { useSettings } from "./SettingsContext.js";
 
@@ -120,10 +121,11 @@ export default function ProvidersSection() {
         <code> provider::model</code>.
       </p>
       <p className="settings-notice settings-notice-warn">
-        API models run on that company's servers and are billed to your account there. Zenith never
-        picks them automatically unless you turn on cloud models in Model routing; it only uses them
-        when you choose one. Keys are encrypted on this machine and never shown again.
+        API models run on that company's servers and are billed to your account there. Zenith picks
+        them by itself only if you allow it, below or in Model routing. Keys are encrypted on this
+        machine and never shown again.
       </p>
+      <QuickConnect firstByDefault={!list?.length} key={list ? "ready" : "loading"} onConnected={() => { load(); refreshModels?.(); }} />
 
       {list?.length > 0 && (
         <ul className="prov-list">

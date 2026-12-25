@@ -105,6 +105,7 @@ function ModelPicker({ models, value, onChange }) {
     api.getConfig().then((c) => {
       const pol = c.routing_policy || (c.route_to_cloud_models ? "allow_selected" : "manual_remote");
       _policyCache = pol === "local_only" ? "Picks by capability · only this machine"
+        : pol === "api_first" ? "Picks by capability · API models first"
         : pol === "allow_selected" ? `Picks by capability · may use ${(c.routing_allowed_providers || []).join(", ") || "remote providers"}`
         : "Picks by capability · stays on this machine";
       setAutoHint(_policyCache);

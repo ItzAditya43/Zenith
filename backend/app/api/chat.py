@@ -973,6 +973,8 @@ async def _pick_fallback(request: Request, current_model: str) -> str | None:
     if not cfg:
         return None
     pick = await _resolve_fallback(request, current_model, cfg)
+    if pick and "::" in current_model and pick.split("::", 1)[0] == current_model.split("::", 1)[0]:
+        pick = None  # same company, same outage: go to this machine instead
     # The fallback is the safety net, so it must be something that can run:
     # never a model Ollama just refused, and never a cloud model unless the
     # user allowed cloud routing.

@@ -36,6 +36,20 @@ def _os() -> str:
     return s if s in ("Linux", "Darwin", "Windows") else "Linux"
 
 
+def suggest_path() -> dict:
+    """API key or local model first? Judged by this machine's memory. Small
+    machines can only run small models, so an API is the better start there."""
+    from app.services.hardware_service import detect_hardware
+
+    hw = detect_hardware()
+    vram, ram = (hw.get("gpu") or {}).get("vram_gb") or 0, hw.get("ram_gb") or 0
+    has = f"{vram:g} GB of graphics memory and {ram:.0f} GB of RAM" if vram else f"{ram:.0f} GB of RAM and no graphics card we can use"
+    if vram >= 12 or ram >= 40:
+        return {"path": "local", "why": f"This computer has {has}, enough to run strong models itself. An API key works too."}
+    return {"path": "api", "why": f"This computer has {has}, so local models will be small ones. An API key gives much better "
+                                  "answers; keep a small local model for offline or private chats."}
+
+
 async def readiness() -> dict:
     from app.services import providers
     from app.services.ollama_client import OllamaClient, OllamaError
@@ -58,7 +72,7 @@ async def readiness() -> dict:
     else:
         installed = shutil.which("ollama") is not None
         checks.append({
-            "id": "ollama", "label": "Ollama", "ok": False, "optional": bool(enabled_providers),
+            "id": "ollama", "label": "Ollama (for local models)", "ok": False, "optional": True,
             "detail": "Installed but not running" if installed else "Not installed",
             "fix": START_OLLAMA[os_name] if installed else INSTALL_OLLAMA[os_name],
             "why": "Ollama runs AI models on this machine. You can skip it and use an API provider instead.",
@@ -70,7 +84,7 @@ async def readiness() -> dict:
             f"{' · ' if local_models else ''}{len(enabled_providers)} provider{'s' if len(enabled_providers) != 1 else ''}" if enabled_providers else ""
         ) or "None yet",
         "fix": "" if has_model else ("ollama pull llama3.2:3b   # small and quick; or browse Settings → Installed models" if ollama_ok else ""),
-        "why": "" if has_model else "Download one from Settings → Installed models, or connect an API provider in Settings → Providers.",
+        "why": "" if has_model else "Paste an API key below, or download a local model from Settings → Installed models.",
     })
     free_gb = shutil.disk_usage(data_dir()).free / 1e9
     checks.append({"id": "disk", "label": "Free disk space", "ok": free_gb >= 5, "optional": True,
@@ -80,7 +94,8 @@ async def readiness() -> dict:
                    "detail": "Installed" if ff else "Not installed — only needed to read videos",
                    "fix": "" if ff else INSTALL_FFMPEG[os_name]})
     ready = has_model
-    return {"ready_to_chat": ready, "os": os_name, "checks": checks}
+    return {"ready_to_chat": ready, "os": os_name, "checks": checks, "suggest": suggest_path(),
+            "has_api": bool([p for p in enabled_providers if not p.get("local")])}
 
 
 def progress() -> dict:

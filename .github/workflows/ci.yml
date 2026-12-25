@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, feature/full-audit-implementation, feature/full-audit-implementation-tmp]
+    branches: [main]
   # Every PR, whatever its base — the default branch has been renamed before.
   pull_request:
   workflow_dispatch:

@@ -199,7 +199,7 @@ async def test_general_chat_never_routes_to_a_cloud_model():
 @pytest.mark.asyncio
 async def test_only_cloud_models_installed_gives_a_clear_error():
     settings.update({"route_to_cloud_models": False, "model_overrides": {"general": None}})
-    with pytest.raises(OllamaError, match="No local models installed"):
+    with pytest.raises(OllamaError, match="Only API or Ollama Cloud models are available"):
         await _router(["gpt-oss:120b-cloud"]).decide(text="hello there friend")
 
 

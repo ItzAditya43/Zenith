@@ -1,6 +1,6 @@
 import { api } from "../../lib/api";
 import Icon from "../Icon.jsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MODEL_TASK_FILTERS } from "./constants.js";
 import ModelLibrary, { OllamaAccount } from "./ModelLibrary.jsx";
 import { useSettings } from "./SettingsContext.js";
@@ -63,6 +63,7 @@ export default function ModelsSection() {
           </span>
         </div>
       )}
+      <WhatFits />
       <ul className="model-list">
         {models.map((m) => {
           const hw = hardware?.installed.find((x) => x.name === m.name);
@@ -270,5 +271,37 @@ export default function ModelsSection() {
         {createStatus && <span className="setting-hint">{createStatus}</span>}
       </div>
     </section>
+  );
+}
+
+const VERDICT = { good: "Runs well", slow: "Slow but usable", crawl: "Too slow to enjoy", no: "Doesn't fit" };
+
+/** Honest expectations for local models on this computer's memory. */
+function WhatFits() {
+  const [d, setD] = useState(null);
+  useEffect(() => { api.hardwareFits().then(setD).catch(() => {}); }, []);
+  if (!d) return null;
+  return (
+    <details className="fits">
+      <summary>What can this computer run?</summary>
+      <p className="setting-hint">
+        About {d.usable_gb} GB is free for a model after the system takes its share. More RAM lets a bigger model load,
+        but speed comes from how fast memory is read, so big models on RAM are slow. Mixture-of-experts models read only a
+        small part for each word, which is how a “30B” can run quickly on some laptops. Speeds are estimates.
+      </p>
+      <table className="fb-table">
+        <thead><tr><th>Size</th><th>Example</th><th>Download</th><th>Here</th><th>Words</th></tr></thead>
+        <tbody>
+          {d.models.map((m) => (
+            <tr key={m.label}>
+              <td>{m.label}</td><td><code>{m.example}</code></td><td>{m.size_gb} GB</td>
+              <td className={`fits-${m.verdict}`}>{VERDICT[m.verdict]}{m.where ? ` · ${m.where}` : ""}</td>
+              <td>{m.tokens_per_second != null ? `~${m.tokens_per_second} tokens/s` : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="setting-hint">For anything that doesn't fit, use an API key in Settings → Providers.</p>
+    </details>
   );
 }

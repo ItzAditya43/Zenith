@@ -3,11 +3,11 @@
 > The project README is the short version; this is the complete, per-feature
 > reference it links to. Paths below are relative to the repository root.
 
-A self-hosted, multimodal AI workspace built on your own Ollama instance —
-chat, a Claude-Code-class coding agent, deep research, memory, image
-generation, and voice, all running on your own hardware. No cloud calls
-except to your own local Ollama (and the open web, only when you explicitly
-ask it to search or attach a link).
+A self-hosted, multimodal AI workspace: chat, a coding agent, deep research,
+memory, image generation and voice. It works with API models (paste a key),
+with local models through Ollama, or with both. Your data is stored on your
+machine; messages go out only to the API or cloud models you allow, and to
+the open web when you ask it to search or attach a link.
 
 Run it as a Docker stack, install it as a **native desktop app** (Tauri +
 frozen backend), or reach it from your phone over your LAN/Tailscale — same
@@ -80,13 +80,14 @@ data** — a self-hosted alternative to the cloud AI assistants, built to be
 practically as capable as they are rather than a toy demo. Concretely that
 means:
 
-- Nothing leaves your machine except (a) calls to your own Ollama instance
-  and (b) calls to the open web, and only when a feature that needs the
-  web is explicitly turned on for that message.
-- No hosted/paid APIs anywhere in the stack — web search, page reading,
-  YouTube transcripts, and MCP tool servers are all free-by-construction
-  (keyless endpoints or local subprocesses), not vendor integrations with
-  a bill attached.
+- Messages leave your machine only for (a) API or Ollama Cloud models you
+  allow and (b) the open web, when a feature that needs it is turned on for
+  that message. "Only this machine" in Model routing refuses remote models
+  outright.
+- No paid service is required. Web search, page reading, YouTube
+  transcripts and MCP tool servers are keyless endpoints or local
+  processes. API models are optional and billed by their provider, with
+  usage tracking and monthly limits in Zenith.
 - Single-user by design. SQLite + a local attachment registry assume one
   person, one machine. Don't put this on the open internet without adding
   auth in front of it (a shared-secret option exists — see
@@ -277,10 +278,19 @@ extraction and titles all work with API models unchanged.
 - **Keys** are encrypted at rest with the machine key, never returned by
   any API (the config API hides providers entirely; the providers API says
   only `has_key`). Remote providers must use `https://`.
+- **Paste a key:** the home screen, the tour and Settings → Providers have one
+  box for a key. Zenith recognises whose it is from its prefix, checks it with
+  a real reply, saves it and shows which model it will use for what. If the
+  prefix is ambiguous it asks; a key is never tried on several companies.
+- **API models first** (Model routing → Where models may run): chat, code and
+  background work use the providers you tick, picking a cheap model for quick
+  replies and a mid-priced one for the rest. The most expensive tier is only
+  used if you pin it. Local models take over when a provider fails and keep
+  handling embeddings.
 - **Privacy and cost:** a provider not on this machine or private network
-  counts as cloud, exactly like Ollama cloud models: automatic routing never
-  picks it unless cloud routing is on; it's used when you pin it to a role
-  or choose it for a message. A local server counts as local.
+  counts as remote. Automatic routing uses it only under "API models first"
+  or when you allow that provider; "Only this machine" refuses it even when
+  picked by hand. A local server counts as local.
 - **Errors** (bad key, no credits, unknown model) show the provider's own
   message, and the model is marked "Not working" like a refused Ollama
   model.
@@ -1312,17 +1322,15 @@ A batch of smaller features closing gaps found during a full feature audit:
   type-checked, not compiled into a real running app and clicked — the
   next real desktop build should specifically exercise this button
   before it's considered fully verified.
-- **The agent sandbox is opt-in and Docker-based.** Without it, agent mode
-  has full access as your user (see [Safety model](#safety-model)). An
-  in-process syscall sandbox (bwrap/firejail) was investigated and shelved,
-  because Docker's default seccomp blocks the nested user namespaces they
-  need. Details are in [`docs/NOT_BUILT.md`](NOT_BUILT.md).
+- **The agent sandbox is opt-in.** Choose Bubblewrap (Linux) or Docker in
+  Settings → Agent tools. Without one, agent mode has full access as your user
+  (see [Safety model](#safety-model)). Bubblewrap can't run inside the Docker
+  deployment; see [`docs/NOT_BUILT.md`](NOT_BUILT.md).
 - **Image generation needs your own Stable Diffusion server** — Zenith ships
   the integration, not a diffusion model. Off until you set `image_gen_url`.
-- **No OS-level "computer use."** Browser automation (drive a web UI) is
-  built; controlling arbitrary *native desktop apps* by screen capture +
-  synthetic input is deliberately not — headless backend, platform-specific,
-  and a severe security surface. See [`docs/NOT_BUILT.md`](NOT_BUILT.md).
+- **Desktop control is Linux with Hyprland first.** It's opt-in and asks before
+  each action (see [Desktop control](#desktop-control)). Windows and macOS
+  would need their own backends.
 - **Desktop app: Linux hand-verified; Windows/macOS built by CI, not
   hand-verified.** The Linux `.deb` + `.AppImage` are built and verified
   here. `.github/workflows/release.yml` now builds signed Windows and

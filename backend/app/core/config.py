@@ -266,6 +266,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Where automatic picks may run (manual picks are separate):
     #   "manual_remote"  — automatic = this machine only; you can still pick a remote model yourself (default)
     #   "allow_selected" — automatic may also use the remote providers listed below ("ollama-cloud" = Ollama Cloud)
+    #   "api_first"      — chat, code and background work use the allowed API
+    #                      providers; local models take over when an API fails
+    #                      and keep handling embeddings
     #   "local_only"     — nothing leaves this machine, even if picked by hand
     "setup_checklist_hidden": False,
     "api_key_rate_per_minute": 120,    # per API key   # "Don't show again" on the home-screen Get started card

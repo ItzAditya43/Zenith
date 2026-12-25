@@ -220,3 +220,54 @@ def score_models(installed: list[str], include_cloud: bool = False) -> dict:
             dict(m) for m in CLOUD_COOKBOOK if m["name"] not in installed_full
         ]
     return result
+
+
+# ---- "what can this machine run?" --------------------------------------------------
+
+# (label, example, download size in GB at 4-bit, GB read per generated token)
+# The two sizes are the same for ordinary models. Mixture-of-experts models
+# store many experts but read only a few per token, which is why a "30B" can
+# be quick on a machine where a normal 30B crawls.
+_SIZES: list[tuple[str, str, float, float]] = [
+    ("3B", "llama3.2:3b", 2.0, 2.0),
+    ("8B", "llama3.1:8b", 4.9, 4.9),
+    ("14B", "qwen3:14b", 9.3, 9.3),
+    ("20B mixture-of-experts", "gpt-oss:20b", 13.0, 2.5),
+    ("30B mixture-of-experts", "qwen3:30b", 19.0, 2.2),
+    ("32B", "qwen3:32b", 20.0, 20.0),
+    ("70B", "llama3.3:70b", 43.0, 43.0),
+]
+_RAM_GB_S = 45.0    # two sticks of ordinary laptop/desktop memory
+_VRAM_GB_S = 180.0  # an entry-level graphics card; big ones are 3-5x faster
+_EFFICIENCY = 0.6   # share of the theoretical speed llama.cpp reaches
+_SYSTEM_GB = 5.0    # left for the OS, a browser and Zenith
+
+
+def what_fits(ram_gb: float | None = None, vram_gb: float | None = None) -> dict:
+    """Which model sizes run here, and roughly how fast. Memory decides
+    whether a model runs at all; memory *speed* decides how fast, because
+    every generated token reads the whole model (or its active experts)."""
+    if ram_gb is None and vram_gb is None:
+        hw = detect_hardware()
+        ram_gb, vram_gb = hw.get("ram_gb"), (hw.get("gpu") or {}).get("vram_gb")
+    ram, vram = ram_gb or 0.0, vram_gb or 0.0
+    usable_vram = max(0.0, vram * 0.9 - 0.8) if vram else 0.0
+    usable_ram = max(0.0, ram - _SYSTEM_GB)
+    rows = []
+    for label, example, size, read in _SIZES:
+        on_gpu = min(1.0, usable_vram / size)
+        fits = size <= usable_vram + usable_ram
+        seconds = read * (on_gpu / _VRAM_GB_S + (1 - on_gpu) / _RAM_GB_S) / _EFFICIENCY
+        tps = 1 / seconds
+        if not fits:
+            verdict = "no"
+        elif tps >= 12:
+            verdict = "good"
+        elif tps >= 4:
+            verdict = "slow"
+        else:
+            verdict = "crawl"
+        rows.append({"label": label, "example": example, "size_gb": size, "verdict": verdict,
+                     "where": "" if not fits else "graphics card" if on_gpu >= 1 else "split between card and RAM" if on_gpu > 0 else "RAM",
+                     "tokens_per_second": round(tps) if fits and tps >= 1 else round(tps, 1) if fits else None})
+    return {"ram_gb": ram_gb, "vram_gb": vram_gb, "usable_gb": round(usable_ram + usable_vram, 1), "models": rows}

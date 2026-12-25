@@ -196,6 +196,7 @@ function FeedbackTable() {
 
 
 const POLICIES = [
+  ["api_first", "API models first, this machine as backup", "Best answers on a modest computer. Chat, code and background work (titles, memory, digests) go to the providers ticked below and are billed to your account. Local models take over if an API fails, and still handle document search when you have one for it."],
   ["manual_remote", "This machine, unless I pick otherwise", "Automatic picks run on this machine. You can still choose an Ollama Cloud or API model yourself for a message or a role."],
   ["allow_selected", "Also let it use providers I choose", "Automatic picks may use the remote providers ticked below — they cost money or credits and your message goes to that company."],
   ["local_only", "Only this machine — never send anything out", "Remote models are refused even if picked by hand. Web search still works when you turn it on for a message."],
@@ -211,7 +212,7 @@ function RoutingPolicy({ config, patch }) {
   const toggle = (id) => {
     const next = new Set([...allowed].filter((x) => x !== "*"));
     if (next.has(id)) next.delete(id); else next.add(id);
-    patch({ routing_policy: "allow_selected", routing_allowed_providers: [...next] });
+    patch({ routing_policy: policy === "api_first" ? "api_first" : "allow_selected", routing_allowed_providers: [...next] });
   };
   const remotes = [{ id: "ollama-cloud", name: "Ollama Cloud" }, ...provs];
   return (
@@ -221,18 +222,19 @@ function RoutingPolicy({ config, patch }) {
         {POLICIES.map(([id, label, hint]) => (
           <label key={id} className={`route-policy-option ${policy === id ? "is-on" : ""}`}>
             <input type="radio" name="routing-policy" checked={policy === id}
-              onChange={() => patch({ routing_policy: id, ...(id !== "allow_selected" ? { route_to_cloud_models: false } : {}) })} />
+              onChange={() => patch({ routing_policy: id, ...(id === "manual_remote" || id === "local_only" ? { route_to_cloud_models: false } : {}) })} />
             <span><b>{label}</b><em>{hint}</em></span>
           </label>
         ))}
       </div>
-      {policy === "allow_selected" && (
+      {(policy === "allow_selected" || policy === "api_first") && (
         <div className="route-policy-provs">
           {remotes.map((p) => (
             <label key={p.id}>
               <input type="checkbox" checked={allowed.has("*") || allowed.has(p.id)} onChange={() => toggle(p.id)} /> {p.name}
             </label>
           ))}
+          {policy === "api_first" && allowed.size === 0 && <span className="settings-error">Tick at least one provider, or everything stays on this machine.</span>}
           {provs.length === 0 && <span className="setting-hint">Add API providers under Settings → Providers to list them here.</span>}
           <span className="setting-hint">A provider can be limited to certain roles (e.g. only Code) in its own settings.</span>
         </div>

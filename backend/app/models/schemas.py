@@ -124,7 +124,7 @@ class ConfigPatch(StrictModel):
     image_ocr: bool | None = None
     agent_type_check: bool | None = None
     agent_type_check_rounds: int | None = Field(default=None, ge=1, le=10)
-    routing_policy: Literal["", "manual_remote", "allow_selected", "local_only"] | None = None
+    routing_policy: Literal["", "api_first", "manual_remote", "allow_selected", "local_only"] | None = None
     routing_allowed_providers: list[str] | None = Field(default=None, max_length=50)
     router_semantic_margin: float | None = Field(default=None, ge=0, le=0.5)
     thinking_mode: Literal["auto", "on", "off"] | None = None

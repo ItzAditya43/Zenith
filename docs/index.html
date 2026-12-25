@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Zenith — a private AI workspace on your own computer</title>
-<meta name="description" content="Zenith is a local-first AI workspace: chat, a coding agent with an editor and terminal, deep research, memory, voice and desktop control. Runs on your own Ollama models; add API models when you want them. Open source." />
+<meta name="description" content="Zenith is a local-first AI workspace: chat, a coding agent with an editor and terminal, deep research, memory, voice and desktop control. Works with your API keys or your own local models." />
 <meta name="theme-color" content="#000000" />
 <meta property="og:title" content="Zenith — a private AI workspace on your own computer" />
 <meta property="og:description" content="Chat, code, research, memory, voice and desktop control, on your own machine. Open source." />
@@ -383,8 +383,8 @@
         </article>
         <article class="card s3 rv">
           <div class="ico"><svg><use href="#i-cloud"/></svg></div>
-          <h3>Ollama first, APIs when you want</h3>
-          <p>Run local models with Ollama and browse its library in-app. Add OpenAI, Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral or any compatible server from Settings. API models are never picked automatically.</p>
+          <h3>API key or local models. Your call.</h3>
+          <p>Paste a key from Claude, OpenAI, Gemini, OpenRouter, Groq and others and Zenith sets itself up. Or run local models with Ollama. Use both, and local models take over when an API is down.</p>
         </article>
         <article class="card s3 rv">
           <div class="ico teal"><svg><use href="#i-mic"/></svg></div>
@@ -459,7 +459,7 @@
           </ul>
         </div>
       </div>
-      <p class="fine rv">The exceptions: web search, reading a URL you give it, and any API or Ollama Cloud model you choose to use. Those send that message to the provider, and only when you pick them. API keys are encrypted on your machine and never shown again.</p>
+      <p class="fine rv">The exceptions: web search, reading a URL you give it, and any API or Ollama Cloud model you choose to use. Those send that message to the provider, and only when you allow it. API keys are encrypted on your machine and never shown again.</p>
     </div>
   </section>
 
@@ -469,7 +469,7 @@
       <div class="rv center">
         <span class="kicker">Get started</span>
         <h2>Three ways to run it.</h2>
-        <p class="sub">Pick whichever fits how you like to work. You'll need Ollama for local models.</p>
+        <p class="sub">Pick whichever fits how you like to work. Paste an API key to start right away, or install Ollama for local models.</p>
       </div>
       <div class="tabs">
         <article class="card install rv">
@@ -535,7 +535,7 @@ cd Zenith
       </div>
       <div class="faq rv">
         <details><summary>Is it actually free?</summary><p>Yes. Zenith is open source under AGPL-3.0, with no subscription, paid tier or usage limits. Your only cost is your computer's electricity. If you add an API provider, that provider bills you directly, and only for what you choose to send.</p></details>
-        <details><summary>Does my data leave my computer?</summary><p>Not by default. Zenith talks to your local Ollama. Web search, reading a page you asked for, and any API or cloud model you pick are the only things that go out, and only for the message where you choose them. There is no telemetry and no account.</p></details>
+        <details><summary>Does my data leave my computer?</summary><p>Your chats, files and memory are stored on your computer. If you use an API or cloud model, the messages you send it go to that company. Web search and reading a page also go out. Choose "Only this machine" to refuse remote models entirely.</p></details>
         <details><summary>Do I need a powerful GPU?</summary><p>No. It runs on CPU-only machines, just more slowly. See the hardware guide above; even modest laptop GPUs handle small models comfortably.</p></details>
         <details><summary>Can the desktop control feature do damage?</summary><p>It's off until you enable it, it asks before every action, and it refuses to type into password managers. You can turn it off at any time in Settings → Agent tools.</p></details>
         <details><summary>Can I use it on my phone?</summary><p>Yes. It's an installable web app with a mobile layout. Open it over your LAN or Tailscale and add it to your home screen.</p></details>

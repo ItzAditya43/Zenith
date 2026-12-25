@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import ZenithMark from "./ZenithMark.jsx";
 import { api } from "../lib/api";
 import Icon from "./Icon.jsx";
+import QuickConnect from "./QuickConnect.jsx";
 
 /**
  * First-run onboarding: a short guided tour of everything Zenith does, with
@@ -17,7 +18,8 @@ function Welcome({ go }) {
       <h2>Zenith</h2>
       <p>
         A private AI workspace on your own computer: chat, code, research, documents, memory,
-        voice and desktop control — with your local models, and API models when you want them.
+        voice and desktop control. Use an API key for the strongest models, run local ones for free
+        and offline, or both.
       </p>
       <button className="ob-primary" onClick={go}>Take the tour <Icon name="chevron-right" size={14} /></button>
     </div>
@@ -32,14 +34,15 @@ function Models({ openSettings }) {
   }, []);
   return (
     <>
-      <p className="ob-lead">Zenith runs on models. Start with what's on this machine; add more any time.</p>
+      <p className="ob-lead">Paste an API key for the best answers on any computer, or run a model yourself with Ollama.</p>
+      <QuickConnect />
       <div className="ob-status">
         {state == null ? (
-          <span>Checking Ollama…</span>
+          <span>Looking for models…</span>
         ) : state.count > 0 ? (
-          <span><span className="dc-dot is-ok" /> Ollama is connected · {state.local} local model{state.local === 1 ? "" : "s"}{state.count > state.local ? ` · ${state.count - state.local} cloud` : ""}</span>
+          <span><span className="dc-dot is-ok" /> Ready · {state.local} local model{state.local === 1 ? "" : "s"}{state.count > state.local ? ` · ${state.count - state.local} cloud` : ""}</span>
         ) : (
-          <span><span className="dc-dot" /> No models found. Install Ollama from ollama.com, then download a model below.</span>
+          <span><span className="dc-dot" /> No models yet. Paste a key above, or install Ollama from ollama.com for local ones.</span>
         )}
         {state?.acct?.signed_in && <span className="ob-sub">Signed in to Ollama as {state.acct.name} ({state.acct.plan} plan)</span>}
       </div>
@@ -104,7 +107,7 @@ const STEPS = [
   {
     id: "privacy", icon: "settings", title: "Private by default, yours to shape",
     points: [
-      ["Local first", "Everything runs on this machine. Web search, API providers and cloud models are the only things that leave it, and only when you use them."],
+      ["Your data stays here", "Chats, files and memory are stored on this machine. Messages leave it only for web search and the API or cloud models you allow; choose \"Only this machine\" in Model routing to block those."],
       ["Lock and sandbox", "Set a passcode in Settings → Data; run agent commands in a sandbox (Bubblewrap or Docker)."],
       ["Make it yours", "Nine themes, accessibility options, personas and per-project instructions."],
       ["Find anything", "⌘K opens the command palette; j / k move between chats; ? shows every shortcut."],
