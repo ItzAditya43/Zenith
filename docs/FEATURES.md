@@ -640,7 +640,7 @@ methods work on this machine and has an **App accessibility** switch (the
 `toolkit-accessibility` setting screen readers use) so apps expose their
 buttons; Chrome/Electron apps may also need `--force-renderer-accessibility`.
 
-Requirements: Linux with Hyprland, plus `grim`, `wtype` or `ydotool`
+Requirements: Linux with Hyprland (classic or Lua config), plus `grim`, `wtype` or `ydotool`
 (with `ydotoold` running for clicks), `tesseract` for OCR, PyGObject for
 the accessibility tree, and a vision model for screen reading. Other
 desktops get keyboard, OCR and screen reading but not window control yet.

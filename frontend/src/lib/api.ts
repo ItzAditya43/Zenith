@@ -602,7 +602,9 @@ export const api = {
   companion: () => request("/api/companion").then((r) => r.json()),
   askCompanion: (prompt: string) =>
     request("/api/companion/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) }).then((r) => r.json()),
-  pinCompanion: () => request("/api/companion/pin", { method: "POST" }),
+  frameCompanion: (width: number, height: number) =>
+    request("/api/companion/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width, height }) }).then((r) => r.json()),
+  companionMoved: () => request("/api/companion/moved", { method: "POST" }),
   companionPicture: (state: string) => request(`/api/companion/avatar/${state}`).then((r) => r.blob()),
   uploadCompanionPicture: (file: File, state: string) => {
     const form = new FormData();

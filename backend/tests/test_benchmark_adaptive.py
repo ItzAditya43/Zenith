@@ -39,7 +39,7 @@ async def test_broken_call_gets_one_retry(fake_ollama):
 
 def test_small_local_models_get_a_short_tool_list(temp_data_dir):
     small, big = ag._active_tools("qwen2.5:1.5b"), ag._active_tools("qwen2.5-coder:14b")
-    assert len(small) < 16 < len(big) and {"edit_file", "bash", "read_file"} <= set(small)
+    assert len(small) < 20 < len(big) and {"edit_file", "bash", "read_file"} <= set(small)
     assert set(ag._active_tools("gpt-oss:120b-cloud")) == set(big)
     assert "Example." in ag._build_system_prompt([], "qwen2.5:1.5b")
     assert "Example." not in ag._build_system_prompt([], "qwen2.5-coder:14b")

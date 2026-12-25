@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-25
+
 ### Added
 - Companion (Settings → Companion): a character that floats over your desktop. Click it from any app and tell it what to do. Pick one of six or use your own picture, with a different one per mood if you like.
 - "On its own" autonomy: the agent carries a task through and stops only before risky steps such as sending, buying, deleting, passwords and terminal commands, and says why it's asking.
@@ -16,6 +18,9 @@
 ### Fixed
 - The agent could click or type in Zenith's own windows, including its approval buttons. It now can't, in any mode.
 - Closing any Zenith window stopped its backend.
+- Desktop control didn't work on Hyprland versions configured in Lua: switching windows, opening apps and clicking all failed. Both formats are supported now.
+- Some apps ignored the agent's first click.
+- The app no longer crashes at startup when the X11 display is missing but Wayland is there.
 
 ## [1.3.0] — 2026-12-25
 

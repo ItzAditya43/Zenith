@@ -88,7 +88,8 @@ TOOLS: dict[str, dict[str, str]] = {
                         "default the working directory)."
     },
     "web_search": {"description": "Search the web. Args: query (string)."},
-    "fetch_url": {"description": "Fetch and extract the readable text of a URL. Args: url (string)."},
+    "fetch_url": {"description": "Read the text of an article or page. It can't search, click or fill anything in on a "
+                  "site; use browser_navigate for that. Args: url (string)."},
     "shell_start": {
         "description": "Start a long-running background process (dev server, watch mode, REPL) that "
                         "keeps running across multiple tool calls — unlike `bash`, which waits for the "
@@ -207,7 +208,7 @@ _DESKTOP_TOOLS = {n for n in TOOLS if n.startswith("desktop_")}
 
 # What a small model gets: the tools most tasks need. Thirty similar choices
 # make a 1-4B model pick badly and fill its short context.
-_CORE_TOOLS = {"bash", "read_file", "write_file", "edit_file", "list_dir", "grep", "glob", "git", "run_checks",
+_CORE_TOOLS = {"browser_navigate", "browser_click", "browser_type", "browser_scroll", "bash", "read_file", "write_file", "edit_file", "list_dir", "grep", "glob", "git", "run_checks",
                "web_search", "fetch_url", "note_add", "todo_add"}
 SMALL_MODEL_B = 4.5
 

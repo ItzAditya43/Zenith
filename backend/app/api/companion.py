@@ -5,7 +5,8 @@
   GET    /api/companion/avatar/{state}
   DELETE /api/companion/avatar/{state}
   POST   /api/companion/ask             {prompt, mode?}: hand it a task (runs in the background)
-  POST   /api/companion/pin             Hyprland: float it and show it on every workspace
+  POST   /api/companion/frame           Hyprland: size, place and pin the floating window
+  POST   /api/companion/moved           remember where it was dragged to
 """
 from __future__ import annotations
 
@@ -141,25 +142,86 @@ async def ask(body: Ask):
     return background_runs.enqueue(_conversation(), body.prompt, None, body.mode or str(settings.get("companion_mode") or "manual"))
 
 
-@router.post("/pin")
-async def pin(request: Request):
-    """X11 windows can't ask Hyprland to show them on every workspace, so
-    the backend does it. Elsewhere the desktop app handles it itself."""
+class Frame(StrictModel):
+    width: int = Field(ge=80, le=600)
+    height: int = Field(ge=80, le=800)
+
+
+_placed: str = ""  # the window we've already put in its spot
+
+
+async def _window() -> dict | None:
+    from app.services import desktop_control as dc
+    return next((c for c in await dc._hypr_json("clients") or [] if c.get("title") == WINDOW_TITLE), None)  # noqa: SLF001
+
+
+async def _corner(w: dict) -> tuple[int, int]:
+    """Where the companion's bottom-right corner belongs: where you left it,
+    if that's still on a screen, else the corner of the current screen."""
+    from app.services import desktop_control as dc
+
+    screens = await dc._hypr_json("monitors") or []  # noqa: SLF001
+
+    def area(m: dict) -> tuple[int, int, int, int]:
+        s = float(m.get("scale") or 1)
+        tall = int(m.get("transform") or 0) % 2 == 1
+        width, height = (m["height"], m["width"]) if tall else (m["width"], m["height"])
+        return int(m["x"]), int(m["y"]), int(width / s), int(height / s)
+
+    if w["address"] == _placed:
+        r, b = w["at"][0] + w["size"][0], w["at"][1] + w["size"][1]
+    else:
+        r, b = (settings.get("companion_spot") or [None, None])[:2]
+    for m in screens:
+        x, y, wide, high = area(m)
+        if r is not None and x < r <= x + wide and y < b <= y + high:
+            return int(r), int(b)
+    m = next((m for m in screens if m.get("focused")), screens[0])
+    x, y, wide, high = area(m)
+    return x + wide - 20, y + high - 20
+
+
+@router.post("/frame")
+async def frame(body: Frame, request: Request):
+    """Size and place the floating window, growing from its bottom-right
+    corner. Under Hyprland the compositor has to do this: a Wayland window
+    can't move itself. {handled: false} means the desktop app should."""
+    global _placed
     from app.services import desktop_control as dc
 
     if not is_local_client(request.client.host if request.client else None):
         raise HTTPException(403, "Only from this machine.")
     if not dc.status()["hyprland"]:
-        return {"pinned": False}
+        return {"handled": False}
     try:
-        w = next((c for c in await dc._hypr_json("clients") or [] if c.get("title") == WINDOW_TITLE), None)  # noqa: SLF001
+        w = await _window()
         if not w:
-            return {"pinned": False}
-        at = f"address:{w['address']}"
-        if not w.get("floating"):
-            await dc._hypr("dispatch", "setfloating", at)  # noqa: SLF001
-        if not w.get("pinned"):
-            await dc._hypr("dispatch", "pin", at)  # noqa: SLF001
+            return {"handled": False}
+        at = w["address"]
+        r, b = await _corner(w)
+        if at != _placed:
+            if not w.get("floating"):
+                await dc.hypr_do("float", at)
+            if not w.get("pinned"):  # on every workspace
+                await dc.hypr_do("pin", at)
+            for prop, value in (("border_size", "0"), ("no_shadow", "1"), ("no_glow", "1"), ("no_blur", "1"), ("rounding", "0"), ("no_anim", "1")):
+                try:
+                    await dc.hypr_prop(at, prop, value)
+                except dc.DesktopError:
+                    pass  # looks only; names differ between versions
+        await dc.hypr_do("resize", at, x=body.width, y=body.height)
+        await dc.hypr_do("move", at, x=max(0, r - body.width), y=max(0, b - body.height))
+        _placed = at
     except dc.DesktopError as exc:
         raise HTTPException(409, str(exc)) from exc
-    return {"pinned": True}
+    return {"handled": True}
+
+
+@router.post("/moved")
+async def moved():
+    """Remember where it was dragged to."""
+    from app.services import desktop_control as dc
+
+    if dc.status()["hyprland"] and (w := await _window()):
+        settings.set("companion_spot", [w["at"][0] + w["size"][0], w["at"][1] + w["size"][1]])
+    return {"ok": True}

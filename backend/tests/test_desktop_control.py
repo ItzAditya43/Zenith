@@ -41,6 +41,7 @@ def fake_cmds(monkeypatch, temp_data_dir):
     async def png(focused_monitor_only=True):
         return b"\x89PNG fake"
 
+    monkeypatch.setattr(dc, "_lua", False)  # the older "name args" commands; Lua has its own tests below
     monkeypatch.setattr(dc, "_run", run)
     monkeypatch.setattr(dc, "screenshot_png", png)
     monkeypatch.setattr(dc, "status", lambda: {"hyprland": True, "pointer": True, "enabled": True})
@@ -131,3 +132,35 @@ async def test_agent_reports_disabled(temp_data_dir):
     from app.services.agent_service import _run_desktop
 
     assert (await _run_desktop("desktop_windows", {}, "c", 1000)).startswith("Error: desktop control is off")
+
+
+# ---- Hyprland with a Lua config takes Lua calls instead ---------------------------
+
+async def test_lua_commands(fake_cmds, monkeypatch):
+    calls, _ = fake_cmds
+    monkeypatch.setattr(dc, "_lua", True)
+    await dc.focus("kitty")
+    await dc.workspace("3")
+    await dc.move_window("kitty", "5")
+    await dc.hypr_do("pointer", x=10, y=20)
+    assert [c[2] for c in calls if c[:2] == ("hyprctl", "dispatch")] == [
+        'hl.dsp.focus({window="address:0x2"})', 'hl.dsp.focus({workspace="3"})',
+        'hl.dsp.window.move({workspace="5",follow=false,window="address:0x2"})', "hl.dsp.cursor.move({x=10,y=20})"]
+
+
+async def test_values_cannot_break_out_of_the_lua_string(fake_cmds, monkeypatch):
+    calls, _ = fake_cmds
+    monkeypatch.setattr(dc, "_lua", True)
+    await dc.workspace('1"}) os.execute("rm -rf ~") --\\\n')
+    assert calls[-1][2] == 'hl.dsp.focus({workspace="1\\"}) os.execute(\\"rm -rf ~\\") --\\\\"})'
+
+
+async def test_format_is_detected_and_failures_are_reported(monkeypatch, temp_data_dir):
+    async def run(*argv, **k):
+        return (0, "ok", "") if argv[2] == "hl.dsp.no_op()" else (0, "error: no such window", "")
+    monkeypatch.setattr(dc, "_run", run)
+    monkeypatch.setattr(dc, "_lua", None)
+    monkeypatch.setattr(dc, "status", lambda: {"hyprland": True})
+    with pytest.raises(dc.DesktopError, match="no such window"):  # exit code 0, but it didn't work
+        await dc.hypr_do("focus", "0x1")
+    assert dc._lua is True

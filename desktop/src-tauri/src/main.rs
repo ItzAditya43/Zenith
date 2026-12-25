@@ -160,12 +160,16 @@ async fn companion_show(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     let builder = WebviewWindowBuilder::new(&app, COMPANION, WebviewUrl::App("index.html#/companion".into()))
         .title("Zenith Companion")
         .inner_size(128.0, 136.0)
+        // Fixed size through limits, not resizable(false): GTK gives
+        // unresizable windows its own 200x200 minimum, which would leave an
+        // invisible border that swallows clicks.
+        .min_inner_size(128.0, 136.0)
+        .max_inner_size(128.0, 136.0)
         .decorations(false)
         .shadow(false)
         .always_on_top(true)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
-        .resizable(false)
         .focused(false);
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
@@ -208,7 +212,12 @@ fn companion_frame(window: tauri::WebviewWindow, width: f64, height: f64, right:
     }
     let x = (r - w).max(p.x);
     let y = (b - h).max(p.y);
-    window.set_size(tauri::PhysicalSize::new(w as u32, h as u32)).map_err(err)?;
+    let new = tauri::PhysicalSize::new(w as u32, h as u32);
+    window.set_min_size(None::<tauri::PhysicalSize<u32>>).map_err(err)?;
+    window.set_max_size(None::<tauri::PhysicalSize<u32>>).map_err(err)?;
+    window.set_size(new).map_err(err)?;
+    window.set_min_size(Some(new)).map_err(err)?;
+    window.set_max_size(Some(new)).map_err(err)?;
     window.set_position(tauri::PhysicalPosition::new(x, y)).map_err(err)?;
     Ok(())
 }
@@ -283,7 +292,30 @@ fn check_for_updates(app: tauri::AppHandle, interactive: bool) {
     });
 }
 
+/// The AppImage asks GTK for X11, which panics at startup when the X server
+/// can't be reached (its socket can vanish on a long-running Wayland
+/// session). If Wayland is there, use that instead.
+#[cfg(target_os = "linux")]
+fn use_wayland_if_x11_is_gone() {
+    use std::os::unix::net::UnixStream;
+    if std::env::var("GDK_BACKEND").as_deref() != Ok("x11") || std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return;
+    }
+    let display = std::env::var("DISPLAY").unwrap_or_default();
+    // Only plain local displays (":1", ":1.0"); anything else is left alone.
+    let number = match display.strip_prefix(':').and_then(|d| d.split('.').next()) {
+        Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => n,
+        _ => return,
+    };
+    if UnixStream::connect(format!("/tmp/.X11-unix/X{number}")).is_err() {
+        eprintln!("zenith: X display {display} can't be reached; using Wayland.");
+        std::env::set_var("GDK_BACKEND", "wayland");
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    use_wayland_if_x11_is_gone(); // before GTK or any thread starts
     tauri::Builder::default()
         // First, so a second start hands over before doing anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))

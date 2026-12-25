@@ -210,6 +210,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "companion_avatar": "zen",       # a built-in character, or "custom" for your own picture
     "companion_name": "Zen",
     "companion_conversation_id": "",
+    "companion_spot": None,          # [right, bottom] of the window on screen, once you've moved it
     "companion_mode": "manual",      # "manual": asks before each action · "auto": works alone, asks for the risky ones
     "agent_background_concurrency": 1,
     "agent_type_check": False,        # after each edit, run the project's type checker and feed errors back

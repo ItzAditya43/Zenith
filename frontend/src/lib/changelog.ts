@@ -9,6 +9,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-25",
+    title: "A companion on your desktop",
+    items: [
+      "A character that floats over every app. Click it, say what you want, and watch it work. Turn it on in Settings → Companion.",
+      "Pick one of six, or use your own picture, with a different one for each mood.",
+      "\"On its own\": it carries a task through and stops only for risky steps, and tells you why.",
+      "It works websites far more reliably, and can use a browser window you can watch.",
+      "Window control works again on Hyprland versions configured in Lua.",
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-25",
     title: "Bring an API key, or your own models",

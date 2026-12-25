@@ -31,9 +31,6 @@ export default function Companion() {
   useEffect(() => {
     document.documentElement.classList.add("companion-root");
     try { document.documentElement.setAttribute("data-theme", localStorage.getItem("zenith-theme") || "oled-ember"); } catch { /* default look */ }
-    // Some window managers only show a window everywhere when asked separately.
-    const t = setTimeout(() => api.pinCompanion().catch(() => {}), 1200);
-    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -44,14 +41,22 @@ export default function Companion() {
 
   useEffect(() => {
     const [width, height] = open ? LARGE : SMALL;
-    desktop("companion_frame", { width, height, ...saved() }).catch(() => {});
+    const fit = async () => {
+      // The app always sets the size; Hyprland places the window itself.
+      const spot = saved();
+      await desktop("companion_frame", { width, height, ...spot }).catch(() => {});
+      await api.frameCompanion(width, height).catch(() => {});
+    };
+    fit();
+    const again = open ? null : setTimeout(fit, 1500); // once the new window is really on screen
     if (open) setTimeout(() => input.current?.focus(), 80);
+    return () => clearTimeout(again);
   }, [open]);
 
   // Dragging moves the window; a press that doesn't move is a click.
-  const onDown = (e) => { if (e.button === 0) press.current = [e.screenX, e.screenY]; };
+  const onDown = (e) => { if (e.button === 0) press.current = [e.clientX, e.clientY]; };
   const onMove = async (e) => {
-    if (!press.current || Math.hypot(e.screenX - press.current[0], e.screenY - press.current[1]) < 5) return;
+    if (!press.current || Math.hypot(e.clientX - press.current[0], e.clientY - press.current[1]) < 5) return;
     press.current = null;
     if (!inDesktopApp()) return;
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -60,6 +65,7 @@ export default function Companion() {
     setTimeout(async () => {
       const [p, s] = [await w.outerPosition(), await w.outerSize()];
       try { localStorage.setItem(SPOT, JSON.stringify({ right: p.x + s.width, bottom: p.y + s.height })); } catch { /* not remembered */ }
+      api.companionMoved().catch(() => {});
     }, 400);
   };
   const onUp = () => { if (press.current) setOpen((o) => !o); press.current = null; };

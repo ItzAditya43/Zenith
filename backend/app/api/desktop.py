@@ -65,5 +65,5 @@ async def hide_quickbar(request: Request):
         raise HTTPException(409, str(exc)) from exc
     shown = any((m.get("specialWorkspace") or {}).get("name") == "special:zenith" for m in mons)
     if shown:
-        await dc._hypr("dispatch", "togglespecialworkspace", "zenith")
+        await dc.hypr_do("special", value="zenith")
     return {"hidden": True}

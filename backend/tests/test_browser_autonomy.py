@@ -238,3 +238,46 @@ def test_companion_picture_and_task(fake_ollama, client, monkeypatch):
     assert client.get("/api/companion").json()["mood"] == "waiting"
     assert client.post("/api/companion/ask", json={"prompt": "x", "mode": "full"}).status_code == 422
     settings.update({"companion_mode": "manual"})
+
+
+def test_companion_grows_from_its_corner_and_remembers_it(client, monkeypatch):
+    from app.api import companion as api
+
+    win = {"title": "Zenith Companion", "address": "0x5", "at": [0, 0], "size": [200, 248], "floating": False, "pinned": False}
+    did = []
+
+    async def look(what):
+        return {"clients": [win], "monitors": [{"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1, "focused": True}]}[what]
+
+    async def do(action, window="", value="", x=0, y=0):
+        did.append(action)
+        if action in ("float", "pin"):
+            win["floating" if action == "float" else "pinned"] = True
+        else:
+            win["size" if action == "resize" else "at"] = [x, y]
+
+    async def prop(*a):
+        raise dc.DesktopError("unknown prop")  # cosmetic: must not stop it
+    monkeypatch.setattr(dc, "status", lambda: {"hyprland": True})
+    monkeypatch.setattr(dc, "_hypr_json", look)
+    monkeypatch.setattr(dc, "hypr_do", do)
+    monkeypatch.setattr(dc, "hypr_prop", prop)
+    monkeypatch.setattr(api, "_placed", "")
+    monkeypatch.setattr(api, "is_local_client", lambda h: True)
+    put = lambda w, h: client.post("/api/companion/frame", json={"width": w, "height": h}).json()  # noqa: E731
+    assert put(128, 136) == {"handled": True} and did[:2] == ["float", "pin"]
+    assert (win["at"], win["size"]) == ([1772, 924], [128, 136])
+    put(380, 540)
+    assert win["at"] == [1520, 520]  # same bottom-right corner
+    put(128, 136)
+    assert win["at"] == [1772, 924] and did.count("pin") == 1  # pinning twice would unpin it
+    win["at"] = [300, 300]
+    client.post("/api/companion/moved")
+    win.update(address="0x6", at=[0, 0])  # restarted
+    put(128, 136)
+    assert win["at"] == [300, 300]
+    settings.update({"companion_spot": [9000, 9000]})  # that monitor is gone
+    win.update(address="0x7")
+    put(128, 136)
+    assert win["at"] == [1772, 924]
+    settings.update({"companion_spot": None})

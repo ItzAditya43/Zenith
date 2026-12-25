@@ -112,6 +112,59 @@ async def _hypr(*args: str) -> str:
     return out
 
 
+# Hyprland can be configured in Lua (0.55+). Then `hyprctl dispatch` takes a
+# Lua call instead of "name args", so every command exists in both forms.
+_lua: bool | None = None
+
+
+async def _speaks_lua() -> bool:
+    global _lua
+    if _lua is None:
+        code, out, _ = await _run("hyprctl", "dispatch", "hl.dsp.no_op()")
+        _lua = code == 0 and out.strip() == "ok"
+    return _lua
+
+
+def _q(value: object) -> str:
+    """A Lua string literal."""
+    text = "".join(ch if ch >= " " else " " for ch in str(value))
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+async def hypr_do(action: str, window: str = "", value: object = "", x: int = 0, y: int = 0) -> None:
+    """One window-manager command. `window` is an address like 0x55…"""
+    at, w = f"address:{window}", f"window={_q(f'address:{window}')}"
+    forms: dict[str, tuple[str, list[str]]] = {
+        "focus": (f"hl.dsp.focus({{{w}}})", ["focuswindow", at]),
+        "workspace": (f"hl.dsp.focus({{workspace={_q(value)}}})", ["workspace", str(value)]),
+        "send_to": (f"hl.dsp.window.move({{workspace={_q(value)},follow=false,{w}}})", ["movetoworkspacesilent", f"{value},{at}"]),
+        "run": (f"hl.dsp.exec_cmd({_q(value)})", ["exec", str(value)]),
+        "pointer": (f"hl.dsp.cursor.move({{x={int(x)},y={int(y)}}})", ["movecursor", f"{int(x)} {int(y)}"]),
+        "special": (f"hl.dsp.workspace.toggle_special({_q(value)})", ["togglespecialworkspace", str(value)]),
+        "float": (f'hl.dsp.window.float({{action="enable",{w}}})', ["setfloating", at]),
+        "pin": (f"hl.dsp.window.pin({{{w}}})", ["pin", at]),
+        "move": (f"hl.dsp.window.move({{x={int(x)},y={int(y)},{w}}})", ["movewindowpixel", f"exact {int(x)} {int(y)},{at}"]),
+        "resize": (f"hl.dsp.window.resize({{x={int(x)},y={int(y)},{w}}})", ["resizewindowpixel", f"exact {int(x)} {int(y)},{at}"]),
+    }
+    lua, plain = forms[action]
+    if await _speaks_lua():
+        out = await _hypr("dispatch", lua)
+    else:
+        out = await _hypr("dispatch", *plain)
+    if out.strip() not in ("", "ok"):  # hyprctl reports some failures with exit code 0
+        raise DesktopError(out.strip()[:200])
+
+
+async def hypr_prop(window: str, prop: str, value: str) -> None:
+    """Change how one window is drawn (border, shadow…)."""
+    if await _speaks_lua():
+        out = await _hypr("dispatch", f"hl.dsp.window.set_prop({{prop={_q(prop)},value={_q(value)},window={_q(f'address:{window}')}}})")
+    else:
+        out = await _hypr("setprop", f"address:{window}", prop.replace("_", ""), value)
+    if out.strip() not in ("", "ok"):
+        raise DesktopError(out.strip()[:200])
+
+
 async def _hypr_json(what: str):
     return json.loads(await _hypr("-j", what) or "null")
 
@@ -145,7 +198,7 @@ def _match_window(wins: list[dict], query: str) -> dict:
 
 async def focus(query: str) -> str:
     w = _match_window(await windows(), query)
-    await _hypr("dispatch", "focuswindow", f"address:{w['address']}")
+    await hypr_do("focus", w["address"])
     return f"Focused {w['class']} — {w['title'][:80]}"
 
 
@@ -268,18 +321,18 @@ async def open_thing(target: str) -> str:
              or next((e for e in entries if q in e[0].lower() or q in e[2].lower()), None))
     if not match:
         raise DesktopError(f"No installed app called '{target}'.")
-    await _hypr("dispatch", "exec", match[1])
+    await hypr_do("run", value=match[1])
     return f"Started {match[0]}"
 
 
 async def workspace(name: str) -> str:
-    await _hypr("dispatch", "workspace", str(name).strip())
+    await hypr_do("workspace", value=str(name).strip())
     return f"Switched to workspace {name}"
 
 
 async def move_window(query: str, ws: str) -> str:
     w = _match_window(await windows(), query)
-    await _hypr("dispatch", "movetoworkspacesilent", f"{ws},address:{w['address']}")
+    await hypr_do("send_to", w["address"], str(ws).strip())
     return f"Moved {w['class']} to workspace {ws}"
 
 
@@ -582,8 +635,12 @@ async def click(conversation_id: str, n: int, double: bool = False) -> str:
         raise DesktopError("Clicking needs Hyprland and ydotool.")
     x, y, w, h = t.box
     cx, cy = x + w // 2, y + h // 2
-    await _hypr("dispatch", "movecursor", f"{cx} {cy}")
-    await asyncio.sleep(0.05)
+    await hypr_do("pointer", x=cx, y=cy)
+    # Setting the position alone isn't seen as movement by some apps, which
+    # then ignore the first click. A one-pixel nudge is.
+    for step in ("1", "-1"):
+        await _run("ydotool", "mousemove", "--", step, "0")
+    await asyncio.sleep(0.08)
     for _ in range(2 if double else 1):
         code, _, err = await _run("ydotool", "click", "0xC0")
         if code != 0:

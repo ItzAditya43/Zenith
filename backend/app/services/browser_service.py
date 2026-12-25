@@ -401,7 +401,7 @@ async def describe_target(conversation_id: str, target: str) -> dict:
           const f = el.form || el.closest?.('form');
           const pay = (n) => /^cc-|credit|card.?(number|num|no)|cvv|cvc|iban|expiry/i.test([n.autocomplete, n.name, n.id, n.placeholder].join(' '));
           const submit = f && [...f.elements].find((n) => n.type === 'submit' || (n.tagName === 'BUTTON' && n.type !== 'button'));
-          return {{label: (el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
+          return {{label: (el.getAttribute('aria-label') || el.innerText || (el.tagName === 'INPUT' ? el.placeholder || el.labels?.[0]?.innerText : '') || el.value || el.title || el.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
             tag: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(), sensitive: el.type === 'password' || pay(el),
             long: el.tagName === 'TEXTAREA' || el.isContentEditable,
             form: f ? {{post: f.method === 'post', sensitive: [...f.elements].some((n) => n.type === 'password' || pay(n)),
