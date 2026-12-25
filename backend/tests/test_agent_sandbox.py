@@ -242,8 +242,15 @@ def test_real_container_timeout_kills_container(sandbox_on, workdir):
 
     code, _, _ = asyncio.run(sandbox.run("sleep 30", Path(workdir), None, 2))
     assert code is None
-    left = subprocess.run(["docker", "ps", "-q", "--filter", "name=zenith-sbx-"], capture_output=True, text=True)
-    assert left.stdout.strip() == ""
+    # Docker takes a moment to take a killed container off the list.
+    import time
+    deadline = time.time() + 10
+    while True:
+        left = subprocess.run(["docker", "ps", "-q", "--filter", "name=zenith-sbx-"], capture_output=True, text=True).stdout.strip()
+        if not left or time.time() > deadline:
+            break
+        time.sleep(0.25)
+    assert left == ""
 
 
 # --- bubblewrap mode -----------------------------------------------------------

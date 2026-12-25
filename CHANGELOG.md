@@ -23,6 +23,7 @@
 - Spoken replies left temporary audio files behind.
 - Links to the docs from the website opened an old copy of the project.
 - macOS installers build again (unsigned).
+- Security: a crafted PDF could use up memory while being read (pypdf updated).
 
 ## [1.2.8] — 2026-11-27
 

@@ -29,7 +29,9 @@ jobs:
       - name: Dependency vulnerability scan (pip-audit)
         # Blocking. If an advisory has no fix yet, add a targeted
         # `--ignore-vuln <ID>` here with a comment, rather than going advisory-only.
-        run: pip-audit -r requirements.txt
+        # CVE-2026-137940 (Pillow ImageMath divide by -1 crashes): no fixed release
+        # yet, and Zenith never calls ImageMath. Remove once Pillow ships a fix.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Pull sandbox test image
         # test_agent_sandbox.py's real-container tests skip without it.
         run: docker pull -q python:3.12-slim
