@@ -249,7 +249,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Zenith",
-    version="1.2.8",
+    version="1.3.0",
     lifespan=lifespan,
     description="Local-first AI chat with a small router over local Ollama models.",
 )
