@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
 from typing import Any
 
-from app.core.config import db_path as _db_path
 from app.core.logging import get_logger
+from app.db import engine
+from app.db.engine import sqlite3
 from app.db.migrations import run_migrations
 
 log = get_logger(__name__)
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS messages (
 # Public accessor for tests / external callers. Caller owns the
 # connection (and must close it).
 def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(_db_path()), timeout=10)
+    conn = engine.connect(timeout=10)
     conn.row_factory = sqlite3.Row
     # WAL lets a reader (e.g. history fetch mid-stream) coexist with a
     # writer (message insert / orphan sweeper) without "database is locked".

@@ -12,8 +12,10 @@ list of chat messages, so routes stay thin.
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import time
 from collections.abc import AsyncIterator
+from pathlib import Path
 from urllib.parse import urlparse
 
 from app.core.config import settings
@@ -47,22 +49,29 @@ async def build_turn_context(attachment_ids: list[str], user_text: str = "") -> 
             continue
 
         if att.kind == "image":
-            ctx.images_b64.append(vision_service.encode_image(att.path))
+            with att.opened() as path:
+                ctx.images_b64.append(vision_service.encode_image(path))
+                ocr = await asyncio.to_thread(vision_service.ocr_image, path) if settings.get("image_ocr", True) else ""
             ctx.has_image = True
             notes = ["sent to the vision model"]
-            if settings.get("image_ocr", True):
-                text = await asyncio.to_thread(vision_service.ocr_image, att.path)
-                if text:
-                    ctx.text_parts.append(f"[Text read from image '{att.filename}' (OCR)]\n{text}")
-                    notes.append("text read with OCR")
+            if ocr:
+                ctx.text_parts.append(f"[Text read from image '{att.filename}' (OCR)]\n{ocr}")
+                notes.append("text read with OCR")
             ctx.attachment_summaries.append({"id": aid, "kind": "image", "name": att.filename,
                                              "processing": " · ".join(notes) + " · on this machine"})
 
         elif att.kind == "video":
             ctx.has_video = True
             rng = vision_service.requested_range(user_text) if user_text else None
-            timed = await asyncio.to_thread(vision_service.sample_frames_timed, att.path,
-                                            rng[0] if rng else None, rng[1] if rng else None)
+            transcript: dict | str  # or why there isn't one
+            with att.opened() as path:
+                timed = await asyncio.to_thread(vision_service.sample_frames_timed, path,
+                                                rng[0] if rng else None, rng[1] if rng else None)
+                try:
+                    with tempfile.TemporaryDirectory(prefix="zenith-audio-") as tmp:
+                        transcript = whisper_service.transcribe(vision_service.extract_audio(path, Path(tmp)))
+                except Exception as exc:  # ffmpeg missing, no audio track, etc.
+                    transcript = str(exc)
             ctx.images_b64.extend(f for _t, f in timed)
             stamps = ", ".join(vision_service.fmt_ts(t) for t, _f in timed)
             ctx.text_parts.append(
@@ -71,25 +80,23 @@ async def build_turn_context(attachment_ids: list[str], user_text: str = "") -> 
                 + ". When you describe what's on screen, say which timestamp you mean.]"
             )
             transcript_note = "no transcript"
-            try:
-                audio_path = vision_service.extract_audio(att.path)
-                transcript = whisper_service.transcribe(audio_path)
-                if transcript["text"]:
-                    segs = transcript.get("segments") or []
-                    if rng:
-                        segs = [sg for sg in segs if sg["end"] >= rng[0] - 5 and sg["start"] <= rng[1] + 5] or segs
-                    lines = "\n".join(f"[{vision_service.fmt_ts(sg['start'])}] {sg['text']}" for sg in segs) or transcript["text"]
-                    ctx.text_parts.append(f"[Transcript of video '{att.filename}', with timestamps]\n{lines}")
-                    transcript_note = "timestamped transcript"
-            except Exception as exc:  # ffmpeg missing, no audio track, etc.
-                ctx.text_parts.append(f"[Could not extract audio from video: {exc}]")
+            if isinstance(transcript, str):
+                ctx.text_parts.append(f"[Could not extract audio from video: {transcript}]")
+            elif transcript["text"]:
+                segs = transcript.get("segments") or []
+                if rng:
+                    segs = [sg for sg in segs if sg["end"] >= rng[0] - 5 and sg["start"] <= rng[1] + 5] or segs
+                lines = "\n".join(f"[{vision_service.fmt_ts(sg['start'])}] {sg['text']}" for sg in segs) or transcript["text"]
+                ctx.text_parts.append(f"[Transcript of video '{att.filename}', with timestamps]\n{lines}")
+                transcript_note = "timestamped transcript"
             ctx.attachment_summaries.append(
                 {"id": aid, "kind": "video", "name": att.filename, "frames": len(timed),
                  "processing": f"{len(timed)} frames ({stamps}) · {transcript_note} · on this machine"}
             )
 
         elif att.kind == "document":
-            raw = document_service.extract_text(att.path)
+            with att.opened() as path:
+                raw = document_service.extract_text(path)
             ctx.has_long_document = len(raw) > settings.get("doc_chunk_chars", 6000)
             # Defer to multi-doc synthesizer below (handles 1+ documents
             # uniformly and labels each one for the model).
@@ -97,8 +104,9 @@ async def build_turn_context(attachment_ids: list[str], user_text: str = "") -> 
             ctx.attachment_summaries.append({"id": aid, "kind": "document", "name": att.filename})
 
         elif att.kind == "audio":
-            transcript = whisper_service.transcribe(att.path)
-            ctx.text_parts.append(f"[Transcript of voice message]\n{transcript['text']}")
+            with att.opened() as path:
+                spoken = whisper_service.transcribe(path)
+            ctx.text_parts.append(f"[Transcript of voice message]\n{spoken['text']}")
             ctx.attachment_summaries.append({"id": aid, "kind": "audio", "name": att.filename})
 
     return ctx
@@ -336,7 +344,7 @@ async def _gather_web_context(user_text: str, web_search: bool) -> tuple[str, li
             # search backend: the HTTP call itself succeeds (200 OK), it
             # just parses to zero results, so the exception-based logging
             # in web_service.search() never fires for this case.
-            log.warning("orchestrator.web_search_empty", query=user_text[:120])
+            log.warning("orchestrator.web_search_empty", chars=len(user_text))
             return (
                 "Note: a web search was attempted for this turn but returned no "
                 "results (the search backend may be temporarily unavailable or "

@@ -5,16 +5,18 @@
 """
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import Field
 
 from app.core.logging import get_logger
 from app.models.schemas import StrictModel
 from app.services import attachments as att_service
-from app.services import document_service
+from app.services import document_service, vault
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/api", tags=["documents"])
@@ -29,7 +31,14 @@ async def download_attachment(attachment_id: str):
     att = att_service.get(attachment_id)
     if not att or not att.path.exists():
         raise HTTPException(404, "No such attachment.")
-    return FileResponse(att.path, filename=att.filename, media_type=att.mime_type)
+    if att.path.suffix != vault.SUFFIX:
+        return FileResponse(att.path, filename=att.filename, media_type=att.mime_type)
+    try:
+        data = await asyncio.to_thread(att.read)
+    except vault.VaultError as exc:
+        raise HTTPException(500, str(exc)) from exc
+    return Response(data, media_type=att.mime_type,
+                    headers={"Content-Disposition": f"attachment; filename*=utf-8''{quote(att.filename)}"})
 
 
 @router.post("/documents/{attachment_id}/edit")
@@ -47,7 +56,8 @@ async def edit_document(attachment_id: str, body: DocumentEditRequest):
         )
 
     try:
-        original_text = document_service.extract_text(att.path)
+        with att.opened() as path:
+            original_text = document_service.extract_text(path)
     except Exception as exc:
         raise HTTPException(500, f"Couldn't read the document: {exc}") from exc
 

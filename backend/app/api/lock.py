@@ -2,8 +2,8 @@
 
 Gates the UI/API behind a passcode so other users of the same machine (or
 other devices on the network — see app/core/security.py) can't open your
-chats. This is NOT at-rest encryption — the SQLite file is still readable by
-anyone with filesystem access; it's a login gate, not a vault.
+chats. This is a login gate, not at-rest encryption (that's
+services/vault.py): it stops nobody who can open this computer's files.
 
   GET  /api/lock/status          — {enabled, auto_lock_minutes, has_recovery, retry_after}
   POST /api/lock/verify          — {passcode} -> {ok, token}; token unlocks subsequent requests

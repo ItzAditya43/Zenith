@@ -5,23 +5,22 @@ the actual on-disk state: the SQLite database file itself, `config.json`,
 and the full attachments/uploads directory tree. Restoring drops you
 back to exactly where you were, including files.
 
-Stdlib only (zipfile/sqlite3/shutil), matching export.py's philosophy.
-
 WAL-safety: the app runs SQLite in WAL mode (see app/db/storage.py's
 `_connect()`), so a raw `shutil.copy` of the .db file while the server
 is live risks grabbing a torn/inconsistent snapshot (the real data can
 still be sitting in the -wal file, uncheckpointed). We avoid that by
-using `sqlite3.Connection.backup()` — the same API `sqlite3`'s own CLI
+using `Connection.backup()` — the same API `sqlite3`'s own CLI
 `.backup` command uses — which produces a guaranteed-consistent
 snapshot regardless of WAL state, without needing to stop the server.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
 import shutil
-import sqlite3
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -34,6 +33,8 @@ from app.core.config import data_dir as _data_dir
 from app.core.config import db_path as _db_path
 from app.core.config import upload_dir as _upload_dir
 from app.core.logging import get_logger
+from app.db import engine
+from app.services import vault
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/api/backup", tags=["backup"])
@@ -50,36 +51,12 @@ UPLOADS_PREFIX = "uploads/"
 REQUIRED_MEMBERS = {DB_ARCNAME}
 
 
-def _consistent_db_snapshot(src: Path) -> bytes:
-    """Returns bytes of a guaranteed-consistent snapshot of the live
-    SQLite DB, using sqlite3's own backup API (checkpoints WAL content
-    into the snapshot) rather than a raw file copy. Goes through a temp
-    file — the same thing `sqlite3 db.db .backup` does under the hood —
-    since serializing straight to bytes needs a newer sqlite3 lib than
-    we want to depend on."""
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
-        tmp_path = Path(tmp.name)
-    try:
-        _backup_db_to_path(src, tmp_path)
-        return tmp_path.read_bytes()
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-
-def _backup_db_to_path(src: Path, dst: Path) -> None:
-    """Consistent snapshot of `src` written directly to `dst` via the
-    sqlite3 backup API (no raw copy of a possibly-mid-write file)."""
-    src_conn = sqlite3.connect(str(src))
-    try:
-        dst_conn = sqlite3.connect(str(dst))
-        try:
-            src_conn.backup(dst_conn)
-        finally:
-            dst_conn.close()
-    finally:
-        src_conn.close()
+def _consistent_db_snapshot() -> bytes:
+    """The live database as it is right now, through a temporary file. If the
+    database is encrypted, so is this."""
+    with tempfile.TemporaryDirectory(prefix="zenith-backup-") as tmp:
+        engine.snapshot(Path(tmp) / DB_ARCNAME)
+        return (Path(tmp) / DB_ARCNAME).read_bytes()
 
 
 def _build_backup_zip() -> bytes:
@@ -87,7 +64,7 @@ def _build_backup_zip() -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         db_path = _db_path()
         if db_path.exists():
-            zf.writestr(DB_ARCNAME, _consistent_db_snapshot(db_path))
+            zf.writestr(DB_ARCNAME, _consistent_db_snapshot())
 
         config_path = _config_path()
         if config_path.exists():
@@ -100,7 +77,7 @@ def _build_backup_zip() -> bytes:
         n_uploads, upload_bytes = 0, 0
         if upload_dir.exists():
             for f in upload_dir.rglob("*"):
-                if f.is_file():
+                if f.is_file() and not f.name.endswith(".new"):
                     arcname = UPLOADS_PREFIX + str(f.relative_to(upload_dir))
                     zf.write(f, arcname)
                     n_uploads += 1
@@ -112,7 +89,9 @@ def _build_backup_zip() -> bytes:
             "kind": "full-backup",
             "format": 2,
             "app_version": _app_version(),
-            "schema_version": _schema_version(db_path) if db_path.exists() else None,
+            "schema_version": _schema_version() if db_path.exists() else None,
+            "encrypted": vault.on(),
+            "key_id": (vault.info() or {}).get("key_id"),  # which recovery code opens it
             "attachments": {"files": n_uploads, "bytes": upload_bytes},
             "includes_config": config_path.exists(),
             "sha256": checksums,
@@ -132,7 +111,7 @@ async def create_backup():
     in an open, human-readable format; this gives you the exact bytes
     needed to restore the app to precisely where it was, files included.
     """
-    payload = _build_backup_zip()
+    payload = await asyncio.to_thread(_build_backup_zip)
     filename = f"zenith-backup-{time.strftime('%Y-%m-%d')}.zip"
     return StreamingResponse(
         io.BytesIO(payload),
@@ -146,15 +125,17 @@ def _app_version() -> str:
     return str(_app.version)
 
 
-def _schema_version(db: Path) -> int | None:
+def _schema_version(conn: engine.sqlite3.Connection | None = None) -> int | None:
+    """Of the live database, or of the one `conn` has open."""
     try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        own = conn or engine.connect(readonly=True)
         try:
-            r = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
+            r = own.execute("SELECT MAX(version) FROM schema_version").fetchone()
             return int(r[0]) if r and r[0] is not None else None
         finally:
-            conn.close()
-    except sqlite3.Error:
+            if conn is None:
+                own.close()
+    except engine.sqlite3.Error:
         return None
 
 
@@ -172,12 +153,22 @@ def _safe_upload_target(upload_dir: Path, name: str) -> Path | None:
     return target
 
 
-def inspect_backup(zf: zipfile.ZipFile) -> dict:
+def _backup_secret(zf: zipfile.ZipFile, manifest: dict, code: str) -> bytes | None:
+    """What opens an encrypted backup; None for a plain one. Raises VaultError
+    when a recovery code is needed."""
+    if not manifest.get("encrypted") or zf.read(DB_ARCNAME)[:15] == b"SQLite format 3":
+        return None
+    secret = vault.find_secret(str(manifest.get("key_id")), code)
+    if not secret:
+        raise vault.VaultError("That recovery code is for other data." if code.strip() else
+                               "This backup is encrypted. Enter the recovery code that was saved with it.")
+    return secret
+
+
+def inspect_backup(zf: zipfile.ZipFile, code: str = "") -> dict:
     """What restoring this archive would do, without touching anything:
     manifest, integrity (checksums + SQLite integrity_check), contents,
     and how it compares with the current install."""
-    import tempfile
-
     names = zf.namelist()
     problems: list[str] = []
     manifest: dict = {}
@@ -197,7 +188,17 @@ def inspect_backup(zf: zipfile.ZipFile) -> dict:
         problems.append(f"{len(unsafe)} attachment path(s) point outside the uploads folder and will be skipped.")
     counts: dict[str, int] = {}
     schema = None
+    notes: list[str] = []
+    secret, needs_code = None, False
     if DB_ARCNAME in names:
+        try:
+            secret = _backup_secret(zf, manifest, code)
+        except vault.VaultError as exc:
+            needs_code = True
+            problems.append(str(exc))
+    if needs_code:
+        pass
+    elif DB_ARCNAME in names:
         raw = zf.read(DB_ARCNAME)
         want = (manifest.get("sha256") or {}).get(DB_ARCNAME)
         if want and hashlib.sha256(raw).hexdigest() != want:
@@ -206,7 +207,7 @@ def inspect_backup(zf: zipfile.ZipFile) -> dict:
             tmp.write(raw)
             tmp_path = Path(tmp.name)
         try:
-            conn = sqlite3.connect(str(tmp_path))
+            conn = engine.raw(tmp_path, vault.db_key(secret) if secret else None)
             try:
                 ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
                 if ok != "ok":
@@ -214,19 +215,22 @@ def inspect_backup(zf: zipfile.ZipFile) -> dict:
                 for table in ("conversations", "messages", "memories", "documents", "notes", "todos"):
                     try:
                         counts[table] = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
-                    except sqlite3.Error:
+                    except engine.sqlite3.Error:
                         pass
+                schema = _schema_version(conn)
             finally:
                 conn.close()
-            schema = _schema_version(tmp_path)
-        except sqlite3.DatabaseError as exc:
+        except engine.sqlite3.DatabaseError as exc:
             problems.append(f"The database in this backup can't be opened: {exc}")
         finally:
             tmp_path.unlink(missing_ok=True)
     else:
         problems.append("Missing zenith.db — this isn't a Zenith backup.")
-    current_schema = _schema_version(_db_path()) if _db_path().exists() else None
-    notes = []
+    current_schema = _schema_version() if _db_path().exists() else None
+    if secret and vault.key_id(secret) != (vault.info() or {}).get("key_id"):
+        notes.append("This backup is encrypted. After restoring, your data opens with this backup's recovery code.")
+    elif not secret and not needs_code and vault.on():
+        notes.append("This backup isn't encrypted. Its contents will be when it's restored.")
     if schema is not None and current_schema is not None and schema > current_schema:
         problems.append(f"This backup is from a newer Zenith (schema {schema} > {current_schema}). Update Zenith first.")
     elif schema is not None and current_schema is not None and schema < current_schema:
@@ -243,11 +247,12 @@ def inspect_backup(zf: zipfile.ZipFile) -> dict:
         "counts": counts,
         "attachments": attachments,
         "includes_config": CONFIG_ARCNAME in names,
+        "needs_code": needs_code,
     }
 
 
 @router.post("/inspect")
-async def inspect_backup_upload(file: UploadFile):
+async def inspect_backup_upload(file: UploadFile, code: str = Form("")):
     """Restore preview: validates an uploaded backup and reports what it holds."""
     raw = await file.read()
     try:
@@ -255,7 +260,7 @@ async def inspect_backup_upload(file: UploadFile):
     except zipfile.BadZipFile:
         raise HTTPException(400, "That file isn't a zip archive.") from None
     with zf:
-        return inspect_backup(zf)
+        return await asyncio.to_thread(inspect_backup, zf, code)
 
 
 def _validate_backup_zip(zf: zipfile.ZipFile) -> None:
@@ -279,13 +284,9 @@ def _snapshot_current_state(data_dir: Path) -> Path:
 
     db_path = _db_path()
     if db_path.exists():
-        _backup_db_to_path(db_path, snapshot_dir / DB_ARCNAME)
-        # Carry along -wal/-shm if present so the pre-restore snapshot is
-        # itself fully restorable without relying only on the checkpoint.
-        for suffix in ("-wal", "-shm"):
-            side = db_path.with_name(db_path.name + suffix)
-            if side.exists():
-                shutil.copy2(side, snapshot_dir / (DB_ARCNAME + suffix))
+        engine.snapshot(snapshot_dir / DB_ARCNAME)
+        if (info := data_dir / "encryption.json").exists():
+            shutil.copy2(info, snapshot_dir / info.name)
 
     config_path = _config_path()
     if config_path.exists():
@@ -299,7 +300,7 @@ def _snapshot_current_state(data_dir: Path) -> Path:
 
 
 @router.post("/restore")
-async def restore_backup(file: UploadFile, confirm: bool = Form(False)):
+async def restore_backup(file: UploadFile, confirm: bool = Form(False), code: str = Form("")):
     """Restores the database, config.json, and uploads from a previously
     downloaded backup zip (see `/api/backup/create`).
 
@@ -315,12 +316,12 @@ async def restore_backup(file: UploadFile, confirm: bool = Form(False)):
          snapshotted to `<data_dir>/backup-before-restore-<timestamp>/`,
          so a bad restore can be undone by hand.
 
-    LIMITATION: any SQLite connections already open in this running
-    process are not reloaded by this endpoint — restoring the file out
-    from under a live connection pool is not attempted (a much harder,
-    riskier problem than this endpoint needs to solve). **A restart of
-    the backend process is required after calling this endpoint** for
-    the restored database to actually take effect.
+    An encrypted backup needs its recovery code, unless this computer's
+    keyring has the key, and leaves encryption on with that key. A plain one
+    is encrypted on the way in if encryption is on.
+
+    A restart is still needed afterwards: settings and caches in this process
+    are from before.
     """
     if not confirm:
         raise HTTPException(
@@ -336,31 +337,35 @@ async def restore_backup(file: UploadFile, confirm: bool = Form(False)):
 
     with zf:
         _validate_backup_zip(zf)
-        report = inspect_backup(zf)
-        if not report["ok"]:
-            raise HTTPException(400, "Backup failed its integrity check — nothing was touched. " + " ".join(report["problems"]))
+        try:
+            return await asyncio.to_thread(_restore, zf, code)
+        except (vault.VaultError, engine.Busy) as exc:
+            raise HTTPException(409, str(exc)) from exc
 
-        data_dir = _data_dir()
 
+def _restore(zf: zipfile.ZipFile, code: str) -> dict:
+    report = inspect_backup(zf, code)
+    if not report["ok"]:
+        raise HTTPException(400, "Backup failed its integrity check — nothing was touched. " + " ".join(report["problems"]))
+    secret = _backup_secret(zf, json.loads(zf.read("manifest.json")) if "manifest.json" in zf.namelist() else {}, code)
+
+    with engine.exclusive():
         # 1. Safety net: snapshot current state before touching anything.
-        snapshot_dir = _snapshot_current_state(data_dir)
+        snapshot_dir = _snapshot_current_state(_data_dir())
         log.info("backup.restore_snapshot_created", path=str(snapshot_dir))
+        vault.adopt(secret)  # fails if the keyring can't be used, before anything has changed
 
-        # 2. Restore the DB file.
+        # 2. Restore the DB file. Its WAL/SHM side files belong to the old one.
         db_path = _db_path()
+        for suffix in ("-wal", "-shm"):
+            db_path.with_name(db_path.name + suffix).unlink(missing_ok=True)
         with zf.open(DB_ARCNAME) as src, open(db_path, "wb") as dst:
             shutil.copyfileobj(src, dst)
-        # Drop any stale WAL/SHM side files from the pre-restore DB —
-        # they refer to the old database and must not be replayed
-        # against the newly-restored one.
-        for suffix in ("-wal", "-shm"):
-            side = db_path.with_name(db_path.name + suffix)
-            side.unlink(missing_ok=True)
+        engine.forget()
 
         # 3. Restore config.json, if present in the backup.
         if CONFIG_ARCNAME in zf.namelist():
-            config_path = _config_path()
-            with zf.open(CONFIG_ARCNAME) as src, open(config_path, "wb") as dst:
+            with zf.open(CONFIG_ARCNAME) as src, open(_config_path(), "wb") as dst:
                 shutil.copyfileobj(src, dst)
 
         # 4. Restore uploads: wipe the current directory, then extract.
@@ -377,6 +382,7 @@ async def restore_backup(file: UploadFile, confirm: bool = Form(False)):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(name) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
+    vault.finish()  # encrypts what a plain backup brought in, if encryption is on
 
     log.info("backup.restored", pre_restore_snapshot=str(snapshot_dir))
     return {

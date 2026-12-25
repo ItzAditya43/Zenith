@@ -58,12 +58,11 @@ def _config() -> dict:
 
 
 def _schema() -> dict:
-    import sqlite3
-
+    from app.db import engine
     from app.db.migrations import MIGRATIONS
     latest = max(v for v, _, _ in MIGRATIONS)
     try:
-        conn = sqlite3.connect(f"file:{db_path()}?mode=ro", uri=True)
+        conn = engine.connect(readonly=True)
         try:
             rows = conn.execute("SELECT version, name, applied_at FROM schema_version ORDER BY version DESC LIMIT 5").fetchall()
             size = db_path().stat().st_size

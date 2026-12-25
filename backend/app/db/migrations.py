@@ -9,13 +9,13 @@ schema so even pre-migration databases upgrade cleanly.
 """
 from __future__ import annotations
 
-import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from app.core.config import db_path as _db_path
 from app.core.logging import get_logger
+from app.db import engine
+from app.db.engine import sqlite3
 
 log = get_logger(__name__)
 
@@ -1333,7 +1333,7 @@ def run_migrations(conn: sqlite3.Connection | None = None) -> MigrationReport:
     to the default `DB_PATH` is opened and closed. Tests pass their own
     connection to share state with the rest of the suite."""
     if conn is None:
-        own = sqlite3.connect(str(_db_path()))
+        own = engine.connect()
         own.row_factory = sqlite3.Row
         try:
             return _run_migrations_on(own)

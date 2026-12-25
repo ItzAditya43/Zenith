@@ -94,7 +94,7 @@ def _add_chat(zf: zipfile.ZipFile, conversation_id: str, folder: str) -> None:
             att = attachment_store.get(aid) if aid and aid not in files else None
             if att and att.path.exists():
                 files[aid] = f"attachments/{len(files) + 1}-{safe_name(att.filename, 'file')}"
-                zf.write(att.path, folder + files[aid])
+                zf.writestr(folder + files[aid], att.read())
     chat: dict[str, Any] = {
         "format": FORMAT, "version": VERSION, "exported_at": time.time(),
         "title": conv["title"], "created_at": conv.get("created_at"), "tags": conv.get("tags") or [],

@@ -139,9 +139,11 @@ down by default:
   have no network.
 - **Secrets are encrypted at rest** and never returned by the API. The passcode lock
   uses salted PBKDF2 and backs off after repeated wrong guesses.
+- **Your data can be encrypted too** (Settings → Data): the database, search index and
+  attachments, with the key in your computer's keyring and a recovery code. Backups stay encrypted.
 
-Known limits, stated plainly: the conversation database itself is not encrypted,
-and without the sandbox the agent has your user's permissions. See
+Known limits, stated plainly: encryption is off until you turn it on and doesn't protect
+an unlocked session, and without the sandbox the agent has your user's permissions. See
 [docs/FEATURES.md#safety-model](docs/FEATURES.md#safety-model) and
 [docs/NOT_BUILT.md](docs/NOT_BUILT.md).
 

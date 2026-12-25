@@ -8,8 +8,8 @@
 > - **Signed and notarized installers** (§31) are wired into the release workflow and
 >   switch on once signing certificates are added as repository secrets. Until then,
 >   builds are labelled unsigned.
-> - **At-rest encryption** (§23) is explained in docs/SUPPORT.md, not built. Use
->   full-disk encryption.
+> - **At-rest encryption** (§23) was built later, as an option in Settings → Data.
+>   See docs/FEATURES.md.
 > - **Hand-verifying each platform** (§31) (install, upgrade, sleep/resume, tray, hotkey)
 >   needs a real macOS and Windows machine. CI only compiles those builds.
 

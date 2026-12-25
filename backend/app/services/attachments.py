@@ -8,17 +8,13 @@ from __future__ import annotations
 import mimetypes
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.core.config import (
-    settings,
-)
-from app.core.config import (
-    upload_dir as _upload_dir,
-)
+from app.core.config import settings
 from app.core.logging import get_logger
+from app.services import vault
 from app.services.document_service import SUPPORTED_EXTS as DOC_EXTS
 
 log = get_logger(__name__)
@@ -41,6 +37,14 @@ class Attachment:
     size: int
     kind: str  # "image" | "video" | "document" | "audio" | "other"
     created_at: float
+
+    def read(self) -> bytes:
+        return vault.read_file(self.path)
+
+    def opened(self) -> AbstractContextManager[Path]:
+        """A path other programs can read, for the length of a `with` block.
+        `path` itself may be encrypted."""
+        return vault.plain_file(self.path, self.filename)
 
 
 def classify(filename: str, mime_type: str | None = None) -> str:
@@ -71,12 +75,12 @@ def _guess_mime(filename: str, declared: str | None) -> str:
     return guess or "application/octet-stream"
 
 
-def _sniff_mime(path: Path, fallback: str) -> str:
+def _sniff_mime(data: bytes, fallback: str) -> str:
     """Best-effort magic-byte sniff. Falls back silently if libmagic is missing."""
     try:
         import magic  # type: ignore
 
-        detected = magic.from_file(str(path), mime=True)
+        detected = magic.from_buffer(data, mime=True)
         if detected:
             return detected
     except (ImportError, OSError) as exc:
@@ -118,12 +122,8 @@ def save_upload(
         raise AttachmentError(f"File too large ({len(data)} bytes; cap {cap}).")
 
     aid = str(uuid.uuid4())
-    upload_dir = _upload_dir()
-    dest = upload_dir / f"{aid}_{Path(filename).name}"
-    dest.write_bytes(data)
-
     mime = _guess_mime(filename, declared_mime)
-    sniffed = _sniff_mime(dest, mime)
+    sniffed = _sniff_mime(data, mime)
     if (
         sniffed
         and sniffed != "application/octet-stream"
@@ -131,7 +131,6 @@ def save_upload(
     ):
         log.warning(
             "upload.mime_mismatch",
-            filename=filename,
             declared=mime,
             sniffed=sniffed,
         )
@@ -140,7 +139,6 @@ def save_upload(
         # *categories* — image vs. text vs. archive — to avoid false positives
         # on text formats (txt/json) where libmagic is unreliable.
         if not _is_compatible_kind(mime, sniffed, filename):
-            dest.unlink(missing_ok=True)
             raise AttachmentError(
                 f"File content does not match its extension "
                 f"(declared={mime}, sniffed={sniffed})."
@@ -148,6 +146,7 @@ def save_upload(
 
     kind = classify(filename, sniffed)
     now = time.time()
+    dest = vault.store_upload(aid, filename, data)
 
     with _conn() as conn:
         conn.execute(
@@ -156,7 +155,7 @@ def save_upload(
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (aid, filename, str(dest), sniffed, len(data), kind, conversation_id, message_id, now),
         )
-    log.info("upload.saved", id=aid, filename=filename, kind=kind, size=len(data))
+    log.info("upload.saved", id=aid, kind=kind, size=len(data))
     return Attachment(
         id=aid, filename=filename, path=dest, mime_type=sniffed,
         size=len(data), kind=kind, created_at=now,
@@ -198,7 +197,7 @@ def get(attachment_id: str) -> Attachment | None:
     return Attachment(
         id=row["id"],
         filename=row["filename"],
-        path=Path(row["path"]),
+        path=vault.locate(row["id"], row["path"]),
         mime_type=row["mime_type"] or "application/octet-stream",
         size=row["size"],
         kind=row["kind"],
@@ -216,7 +215,7 @@ def list_orphans(older_than_seconds: float) -> list[Attachment]:
         ).fetchall()
     return [
         Attachment(
-            id=r["id"], filename=r["filename"], path=Path(r["path"]),
+            id=r["id"], filename=r["filename"], path=vault.locate(r["id"], r["path"]),
             mime_type=r["mime_type"] or "application/octet-stream",
             size=r["size"], kind=r["kind"], created_at=r["created_at"],
         )
@@ -230,10 +229,9 @@ def cleanup(attachment_id: str) -> None:
         return
     if att.path.exists():
         att.path.unlink(missing_ok=True)
-    # also drop any *.extracted.wav sidecars ffmpeg wrote next to the source
-    for sibling in att.path.parent.glob(att.path.name + ".*"):
-        if sibling.suffix.lower() in {".wav", ".extracted.wav"} or sibling.name.endswith(".extracted.wav"):
-            sibling.unlink(missing_ok=True)
+    # also drop the audio older versions extracted next to a video
+    for sibling in att.path.parent.glob(f"{att.id}_*.extracted.wav"):
+        sibling.unlink(missing_ok=True)
     with _conn() as conn:
         conn.execute("DELETE FROM attachments WHERE id = ?", (attachment_id,))
     log.info("upload.cleaned", id=attachment_id)

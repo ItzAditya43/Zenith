@@ -4,6 +4,7 @@ import { afterDelete } from "../../lib/trash.js";
 import { openTrash } from "../../lib/uiEvents.js";
 import { useSettings } from "./SettingsContext.js";
 import ApiKeys from "./ApiKeys.jsx";
+import EncryptionSettings from "./EncryptionSettings.jsx";
 import PasscodeSettings from "./PasscodeSettings.jsx";
 
 /** Settings → "data" section. State lives in SettingsPanel (see SettingsContext). */
@@ -108,13 +109,22 @@ export default function DataSection() {
       <ApiKeys />
 
       <h3 className="settings-section-title" style={{ marginTop: "1.5rem" }}>
+        Encryption
+      </h3>
+      <p className="settings-section-desc">
+        Encrypts the database (chats, notes, memories, search index) and attachments on disk, so a stolen laptop, copied files or a
+        backup can't be read without the key. It doesn't protect against someone using your computer while you're logged in.
+        Settings, the log and folders the agent works in aren't covered.
+      </p>
+      <EncryptionSettings />
+
+      <h3 className="settings-section-title" style={{ marginTop: "1.5rem" }}>
         Passcode lock
       </h3>
       <p className="settings-section-desc">
         Require a passcode to open Zenith on this machine — useful if others use the same
         computer or reach it over the network. It is a login gate, <strong>not</strong> encryption:
-        the database, attachments and settings on disk stay readable by anyone with access to
-        this computer's files, and they can also remove the lock.
+        anyone with access to this computer's files can remove it. To protect the files themselves, use Encryption above.
       </p>
       <PasscodeSettings lockEnabled={lockEnabled} setLockEnabled={setLockEnabled} />
     </section>

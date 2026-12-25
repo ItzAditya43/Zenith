@@ -268,7 +268,7 @@ def add_memory(content: str, category: str = "fact",
         rag_service.index_memory(mid, content)
     except Exception as exc:
         log.debug("memory.index_failed", error=str(exc))
-    log.info("memory.added", content=content[:80])
+    log.info("memory.added", chars=len(content))
     return get_memory(mid) or {"id": mid, "content": content, "category": category,
                                 "source_conversation_id": source_conversation_id, "enabled": 1,
                                 "created_at": now, "updated_at": now, "project_id": project_id,

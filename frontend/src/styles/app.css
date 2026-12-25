@@ -6673,3 +6673,8 @@ html.companion-root, html.companion-root body, html.companion-root #root { backg
 .project-limits-rules > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--text-sm); color: var(--text-secondary); }
 .project-limits-rules .ui-select-trigger { width: 160px; justify-content: space-between; height: 32px; font-size: var(--text-xs); }
 .tool-call-status-refused { color: var(--signal-danger); }
+
+/* ===== Encryption settings ===== */
+.enc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.enc .backup-preview { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; }
+.enc-code { margin: 4px 0; font-family: var(--font-mono); overflow-wrap: anywhere; }

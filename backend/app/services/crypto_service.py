@@ -1,13 +1,7 @@
 """Encrypted-at-rest storage for the sensitive fields in config.json
-(currently: `email_password`, `auth_shared_secret`) — a scoped answer to
-"encrypt data at rest", not a full-database rewrite.
-
-The rest of the app's SQLite data (conversations, memories, documents)
-stays exactly as documented in the Safety model: a login gate (passcode
-lock), not at-rest encryption — doing that properly needs SQLCipher and
-breaks FTS5 search, a tradeoff explicitly not taken on here. Credentials
-are different: they're small, few, and don't need to be searchable, so
-they can be encrypted with a local machine key without that tradeoff.
+(currently: `email_password`, `auth_shared_secret`). Always on, and separate
+from the optional encryption of the database and attachments (vault.py),
+which needs the operating system's keyring.
 
 The key lives in `data/.machine_key` (generated once, 0600 permissions —
 readable only by the OS user running Zenith). This means config.json's

@@ -26,7 +26,7 @@ async def upload(file: UploadFile, conversation_id: str | None = Form(None)):
     """
     data = await file.read()
     if len(data) > MAX_FILE_BYTES:
-        log.warning("upload_too_large", filename=file.filename, size=len(data))
+        log.warning("upload_too_large", size=len(data))
         raise HTTPException(413, "File too large (200MB limit).")
 
     try:
@@ -35,7 +35,7 @@ async def upload(file: UploadFile, conversation_id: str | None = Form(None)):
         )
     except att_service.AttachmentError as exc:
         # 4xx: declared extension doesn't match sniffed content, etc.
-        log.warning("upload_rejected", filename=file.filename, error=str(exc))
+        log.warning("upload_rejected", error=str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # Index documents into the RAG store in the background so "what's on
@@ -145,7 +145,11 @@ async def _index_document(att, conversation_id: str | None) -> None:
     try:
         from app.services import document_service, rag_service
 
-        text = await asyncio.to_thread(document_service.extract_text, att.path)
+        def read() -> str:
+            with att.opened() as path:
+                return document_service.extract_text(path)
+
+        text = await asyncio.to_thread(read)
         if text and text.strip():
             n = await asyncio.to_thread(
                 rag_service.index_document, att.id, text, conversation_id

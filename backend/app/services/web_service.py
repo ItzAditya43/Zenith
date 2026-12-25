@@ -124,7 +124,7 @@ async def search(query: str, max_results: int | None = None) -> list[dict[str, s
             return results
         # SearXNG down or misconfigured: degrade to DuckDuckGo rather than
         # silently searching nothing.
-        log.warning("web.searxng_fallback_to_duckduckgo", query=query[:120])
+        log.warning("web.searxng_fallback_to_duckduckgo", chars=len(query))
     return await _search_duckduckgo(query, max_results)
 
 
@@ -155,7 +155,7 @@ async def _search_searxng(query: str, max_results: int) -> list[dict[str, str]]:
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
-        log.warning("web.search_failed", query=query[:120], backend="searxng", error=str(exc))
+        log.warning("web.search_failed", chars=len(query), backend="searxng", error=str(exc))
         return []
     results = []
     for r in data.get("results", [])[:max_results]:
@@ -176,7 +176,7 @@ async def _search_duckduckgo(query: str, max_results: int) -> list[dict[str, str
             )
             resp.raise_for_status()
     except Exception as exc:
-        log.warning("web.search_failed", query=query[:120], error=str(exc))
+        log.warning("web.search_failed", chars=len(query), error=str(exc))
         return []
 
     from bs4 import BeautifulSoup

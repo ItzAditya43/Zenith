@@ -20,6 +20,7 @@ from app.api import (
     desktop,
     digest,
     documents,
+    encryption,
     export,
     feedback,
     files,
@@ -51,8 +52,9 @@ from app.api import (
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.security import ApiKeyAuth, NetworkGuard, SharedSecretAuth
+from app.db import engine
 from app.db.storage import init_db
-from app.services import jobs_registry
+from app.services import jobs_registry, vault
 from app.services.attachments import sweep_orphans
 from app.services.ollama_client import OllamaClient
 
@@ -198,8 +200,9 @@ async def _prewarm() -> None:
         log.warning("prewarm.failed", error=str(exc))
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+async def start_services(app: FastAPI) -> None:
+    """Everything that needs the database. Runs at startup, or once the
+    recovery code was entered if the data was locked."""
     init_db()
     interval = int(settings.get("upload_sweep_interval_seconds", 30 * 60))
     sweeper = asyncio.create_task(_orphan_sweeper(interval))
@@ -234,17 +237,25 @@ async def lifespan(app: FastAPI):
         log.warning("background.startup_failed", error=str(exc))
     if bool(settings.get("prewarm_model_on_startup", False)):
         asyncio.create_task(_prewarm())
+    app.state.loops = [sweeper, folder_scanner, schedule_runner, email_triage_runner, digest_runner]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.loops = []
+    await asyncio.to_thread(vault.start)
+    if why := vault.locked():
+        log.warning("vault.locked", reason=why)
+    else:
+        await start_services(app)
     try:
         yield
     finally:
-        sweeper.cancel()
-        folder_scanner.cancel()
-        schedule_runner.cancel()
-        email_triage_runner.cancel()
-        digest_runner.cancel()
+        for task in app.state.loops:
+            task.cancel()
         from app.services import terminal_service
         terminal_service.kill_all()
-        for task in (sweeper, folder_scanner, schedule_runner, email_triage_runner, digest_runner):
+        for task in app.state.loops:
             try:
                 await task
             except asyncio.CancelledError:
@@ -321,6 +332,7 @@ class PasscodeLock(BaseHTTPMiddleware):
             or path in self._ALLOW
             or path.startswith("/docs")
             or path.startswith("/api/lock/")  # status/verify/set/disable stay reachable
+            or (vault.locked() and path in encryption.WHILE_LOCKED)
             or path.startswith("/api/share/")  # public read-only shared-conversation links
             or not path.startswith("/api/")
         ):
@@ -330,10 +342,24 @@ class PasscodeLock(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class VaultGate(BaseHTTPMiddleware):
+    """While the data is encrypted and its key is missing, only what's needed
+    to open it answers."""
+
+    _ALLOW = {"/api/health", *encryption.WHILE_LOCKED}
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if vault.locked() and request.method != "OPTIONS" and path.startswith("/api/") and path not in self._ALLOW:
+            return JSONResponse({"detail": "Zenith's data is encrypted and locked.", "code": "encryption_locked"}, status_code=423)
+        return await call_next(request)
+
+
 app.add_middleware(PasscodeLock)
 app.add_middleware(SharedSecretAuth)
 app.add_middleware(NetworkGuard)
 app.add_middleware(ApiKeyAuth)
+app.add_middleware(VaultGate)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
@@ -348,6 +374,11 @@ from app.core.request_context import RequestContext, unhandled_error  # noqa: E4
 
 app.add_middleware(RequestContext)
 app.add_exception_handler(Exception, unhandled_error)
+
+
+@app.exception_handler(engine.Busy)
+async def _database_busy(_request: Request, exc: engine.Busy) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=503)
 
 
 app.include_router(chat.router)
@@ -386,3 +417,4 @@ app.include_router(feedback.router)
 app.include_router(today.router)
 app.include_router(companion.router)
 app.include_router(trash.router)
+app.include_router(encryption.router)

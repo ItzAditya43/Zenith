@@ -1001,10 +1001,35 @@ people using the same machine can't open your chats.
   middleware returns `423 Locked` for any `/api/*` request without a valid
   unlock token. The passcode is PBKDF2-hashed in config; the unlock token
   lives in `sessionStorage` (clears when the tab closes).
-- Explicitly a **login gate, not at-rest encryption** — the SQLite file is
-  still readable by anyone with filesystem access. Real encryption would
-  need SQLCipher and would break FTS search; that tradeoff is documented,
-  not silently made.
+- Explicitly a **login gate, not at-rest encryption** — that's a separate
+  setting, below.
+
+### Encryption at rest
+
+`app/services/vault.py`, `app/db/engine.py`. Off by default (**Settings → Data
+→ Encryption**).
+
+- **Covers** the SQLite database through SQLCipher (chats, notes, memories,
+  full-text and vector indexes, agent recordings, trash) and uploaded files
+  through AES-256-GCM, including their names. **Doesn't cover** `config.json`
+  (its secrets are encrypted separately), `zenith.log`, the agent's browser
+  profile and working folders, exports, or old copies of the database you made
+  yourself; Settings lists the ones it finds. Deleted plain files can stay
+  recoverable on the disk until they're overwritten.
+- **The key** is one random secret in the operating system's keyring (Secret
+  Service, macOS Keychain, Windows Credential Manager). The recovery code is
+  the same secret written down. With neither, the data can't be recovered.
+  Computers without a keyring, such as most servers and containers, can't turn
+  it on.
+- **No key at startup** (new computer, reset keyring): every API route except
+  health and unlocking answers `423`, and the app asks for the recovery code.
+- **Turning it on or off** writes and checks a copy, swaps it in one step, and
+  finishes at the next start if interrupted.
+- **Backups** made while it's on are encrypted. Restoring one on another
+  computer asks for its recovery code. Restoring a plain backup while
+  encryption is on encrypts it.
+- It protects files at rest, not a logged-in session: programs running as you
+  can ask the keyring for the key too.
 
 ### Knowledge graph
 
@@ -1316,18 +1341,13 @@ that, not a multi-tenant SaaS product:
   multi-user/permission model — it's one shared secret for the whole API.
 - **Passcode lock** gates the UI/API on a shared machine (a real `423`
   middleware, not UI theater) — but it's a login gate, **not** at-rest
-  encryption. The database file (conversations, memories, documents)
-  stays readable with filesystem access; real database encryption would
-  need SQLCipher and would break FTS5 search, a tradeoff explicitly not
-  taken on here.
+  encryption, which is [its own setting](#encryption-at-rest).
 - **Credentials are encrypted at rest** (`crypto_service.py`) —
   `email_password` and `auth_shared_secret` in `config.json` are
   AES-256-GCM encrypted using a local machine key
   (`data/.machine_key`, generated once, `0600` permissions), transparent
   to the rest of the app (every call site still just reads the plaintext
-  value in memory). This is narrower than full database encryption on
-  purpose: credentials are few, small, and don't need to be searchable,
-  so they get real protection without the FTS5 tradeoff above. Copying
+  value in memory). This is always on, unlike database encryption. Copying
   `config.json` to another machine without the key file leaves those two
   fields unreadable ciphertext; it does not protect against another
   process running as the same OS user as Zenith on the same machine.

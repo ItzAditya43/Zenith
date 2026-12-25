@@ -13,7 +13,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import re
-import sqlite3
 import threading
 import time
 from typing import Any
@@ -21,6 +20,8 @@ from typing import Any
 from app.core.aio import run_sync
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.db import engine
+from app.db.engine import sqlite3
 from app.services.ollama_client import OllamaClient, OllamaError
 
 log = get_logger(__name__)
@@ -53,8 +54,7 @@ def _locked(fn):
 def _conn() -> sqlite3.Connection:
     global _CONN, _VEC_LOADED
     if _CONN is None:
-        from app.core.config import db_path
-        conn = sqlite3.connect(str(db_path()), timeout=10, check_same_thread=False)
+        conn = engine.connect(timeout=10, check_same_thread=False)
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=10000")
         try:

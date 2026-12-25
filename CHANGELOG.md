@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Encryption at rest (Settings → Data): the database, search index and attachments, with the key in your computer's keyring and a recovery code for everything else. Backups made while it's on are encrypted too. Off until you turn it on.
 - Trash: deleted chats (with their attachments), messages, notes, to-dos, events, memories and research reports can be put back for 30 days, or as long as you choose. Every delete offers Undo. Search looks inside deleted things too.
 - Chat archives: download a chat as one zip with its files and sources, readable without Zenith, and import it into another Zenith (Settings → Data). Manage chats exports several at once.
 - Agent limits per project: which other folders, commands and websites the agent may use there, and which kinds of action always ask or never happen. They hold in every autonomy mode, for helper agents and for background tasks. (Project settings → Agent limits.)
@@ -15,6 +16,8 @@
 - Deleting a chat or message left its text in the search index, so later answers could still quote it.
 - A share link kept working after its chat was deleted.
 - The sources under a reply disappeared when the chat was reopened. They're saved with it now.
+- Restoring a backup on a computer with another user name or data folder lost track of its attachments.
+- The log no longer contains the start of new memories, search queries or attachment names.
 - Reopening a chat lost the Review button on earlier agent runs.
 - On a first run, a message sent right after opening Zenith or pressing New chat could disappear from view (it was saved). New chats now open at once and nothing is cleared after you've sent something.
 

@@ -11,13 +11,16 @@
 # hiddenimports/collect_* below. faster-whisper (ctranslate2), onnxruntime,
 # av, and sqlite-vec in particular need their data/binaries collected. Expect
 # to iterate on this list per-platform the first time you build.
-from PyInstaller.utils.hooks import collect_submodules, collect_dynamic_libs, collect_data_files
+from PyInstaller.utils.hooks import collect_submodules, collect_dynamic_libs, collect_data_files, copy_metadata
 
 hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("app")
     # Claude provider (app/services/providers.py) imports it lazily.
     + collect_submodules("anthropic")
+    # Database encryption. keyring finds its backends through package metadata.
+    + collect_submodules("sqlcipher3")
+    + collect_submodules("keyring.backends")
     + [
         "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto",
         "uvicorn.protocols.websockets.auto", "uvicorn.lifespan.on",
@@ -49,7 +52,7 @@ binaries = (
     + _vec_libs
 )
 
-datas = collect_data_files("faster_whisper")
+datas = collect_data_files("faster_whisper") + copy_metadata("keyring")
 
 a = Analysis(
     ["run_frozen.py"],

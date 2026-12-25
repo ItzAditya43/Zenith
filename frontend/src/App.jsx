@@ -7,6 +7,7 @@ import CommandPalette from "./components/CommandPalette";
 import ToastStack from "./components/ToastStack";
 import Icon from "./components/Icon.jsx";
 import LockScreen from "./components/LockScreen.jsx";
+import VaultScreen from "./components/VaultScreen.jsx";
 import AccessGate from "./components/AccessGate.jsx";
 import AmbientCanvas from "./components/AmbientCanvas.jsx";
 import BootSplash from "./components/BootSplash";
@@ -1545,6 +1546,7 @@ export default function App() {
     [conversations, personas, activeConversation, sidebarCollapsed, voiceReplyEnabled, focusMode, density, quickActions, agentAvailable],
   );
 
+  if (accessGate?.kind === "vault") return <VaultScreen />;
   if (accessGate) return <AccessGate kind={accessGate.kind} message={accessGate.message} />;
   if (!lockChecked) return null; // avoid a flash of the app before we know
   if (booting && !locked) return <BootSplash onDone={finishBoot} />;

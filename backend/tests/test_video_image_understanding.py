@@ -51,7 +51,7 @@ async def test_turn_context_cites_timestamps(fake_ollama, video, monkeypatch):
     from app.services import attachments, orchestrator, vision_service, whisper_service
 
     att = attachments.save_upload("clip.mp4", video.read_bytes(), "video/mp4")
-    monkeypatch.setattr(vision_service, "extract_audio", lambda p: p)
+    monkeypatch.setattr(vision_service, "extract_audio", lambda p, folder: p)
     monkeypatch.setattr(whisper_service, "transcribe", lambda p: {"text": "hi there bye", "segments": [
         {"start": 2.0, "end": 4.0, "text": "hi there"}, {"start": 25.0, "end": 27.0, "text": "bye"}]})
     ctx = await orchestrator.build_turn_context([att.id], "what is shown at 0:06?")

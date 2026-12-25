@@ -37,10 +37,10 @@ def encode_image(path: Path) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def extract_audio(video_path: Path) -> Path:
-    """Pulls a mono 16k wav track out of a video for Whisper — uses ffmpeg,
-    which must be installed on the host (`apt install ffmpeg` / `brew install ffmpeg`)."""
-    out_path = video_path.with_suffix(".extracted.wav")
+def extract_audio(video_path: Path, folder: Path) -> Path:
+    """Pulls a mono 16k wav track out of a video for Whisper, into `folder` — uses
+    ffmpeg, which must be installed on the host (`apt install ffmpeg` / `brew install ffmpeg`)."""
+    out_path = folder / "audio.wav"
     try:
         subprocess.run(
             [

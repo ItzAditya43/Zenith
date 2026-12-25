@@ -58,10 +58,17 @@ Before uninstalling or upgrading, take a backup from Settings → Backup. The re
 ## What the passcode lock does and doesn't do
 
 - It stops anyone who opens Zenith, on this computer or over your network, from seeing your chats until they enter the passcode.
-- It does **not** encrypt anything. The database, attachments and settings on disk can be read by anyone with access to your user account's files. That person can also remove the lock by clearing `lock_pass_hash` in `config.json`.
+- It does **not** encrypt anything. Unless you also turn on encryption (below), the database and attachments on disk can be read by anyone with access to your user account's files. That person can also remove the lock by clearing `lock_pass_hash` in `config.json`.
 - A recovery code is shown once, when you turn the lock on. Use it from "Forgot passcode?" on the lock screen.
 - "Sign out other devices" makes every other browser or phone enter the passcode again.
-- For protection at rest, use full-disk encryption (FileVault, BitLocker, LUKS).
+
+## Encryption
+
+Settings → Data → Encryption encrypts the database and attachments. The key is kept in your computer's keyring, so Zenith opens as usual once you've logged in.
+
+- **Save the recovery code** somewhere other than this computer. If the keyring is reset or you move to another computer, it's the only way to open your data. Without both, nobody can recover it.
+- "Your data is encrypted" at startup means the key wasn't found. If your keyring is just locked, unlock it and choose "Try it again". Otherwise enter the recovery code.
+- Settings, the log and folders the agent works in aren't encrypted. For those, use full-disk encryption (FileVault, BitLocker, LUKS), which also works alongside this.
 
 ## Reporting a bug
 

@@ -18,18 +18,20 @@ export default function BackupPanel({ onClose }) {
   const [error, setError] = useState(null);
   const [preview, setPreview] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [code, setCode] = useState("");
 
   const canRestore = !!file && confirmed && !busy && preview?.ok;
 
-  const pick = async (f) => {
+  const pick = async (f, withCode = "") => {
     setFile(f);
+    setCode(withCode);
     setResult(null);
     setError(null);
     setPreview(null);
     if (!f) return;
     setChecking(true);
     try {
-      setPreview(await api.inspectBackup(f));
+      setPreview(await api.inspectBackup(f, withCode));
     } catch (err) {
       setError(err.message || "Couldn't read that backup.");
     } finally {
@@ -43,7 +45,7 @@ export default function BackupPanel({ onClose }) {
     setError(null);
     setResult(null);
     try {
-      const res = await api.restoreBackup(file, true);
+      const res = await api.restoreBackup(file, true, code);
       setResult(res);
     } catch (err) {
       setError(err.message || "Restore failed.");
@@ -75,7 +77,8 @@ export default function BackupPanel({ onClose }) {
           <h3 className="settings-section-title">Download backup</h3>
           <p className="settings-section-desc">
             One zip with everything: the SQLite database, <code>config.json</code>, and every
-            uploaded attachment file. Keep this somewhere safe before a version upgrade or any
+            uploaded attachment file. If encryption is on, the backup is encrypted too and needs your recovery code on
+            another computer. Keep this somewhere safe before a version upgrade or any
             risky change — this is what you'd restore from if something goes wrong.
           </p>
           <div className="setting-row">
@@ -110,17 +113,23 @@ export default function BackupPanel({ onClose }) {
             {checking && <p className="settings-section-desc">Checking the backup…</p>}
             {preview && (
               <div className={`backup-preview ${preview.ok ? "" : "is-bad"}`} role="status">
-                <strong>{preview.ok ? "Backup looks good" : "This backup can't be restored"}</strong>
+                <strong>{preview.ok ? "Backup looks good" : preview.needs_code ? "This backup is encrypted" : "This backup can't be restored"}</strong>
                 <ul>
                   {preview.created_at && <li>Taken {new Date(preview.created_at * 1000).toLocaleString()}</li>}
                   {preview.app_version && <li>Zenith {preview.app_version} · schema {preview.schema_version ?? "?"} (this install: {preview.current_schema_version ?? "?"})</li>}
-                  <li>
+                  <li hidden={preview.needs_code}>
                     {Object.entries(preview.counts || {}).map(([k, v]) => `${v} ${k}`).join(" · ") || "No readable tables"}
                   </li>
                   <li>{preview.attachments} attachment file{preview.attachments === 1 ? "" : "s"}{preview.includes_config ? " · settings included" : " · no settings file"}</li>
                   {preview.notes?.map((n) => <li key={n}>{n}</li>)}
                   {preview.problems?.map((p) => <li key={p} className="backup-problem">{p}</li>)}
                 </ul>
+                {preview.needs_code && (
+                  <form className="settings-row" onSubmit={(e) => { e.preventDefault(); pick(file, new FormData(e.currentTarget).get("code")); }}>
+                    <input name="code" className="settings-input" placeholder="XXXX-XXXX-XXXX-XXXX-…" aria-label="Recovery code of this backup" autoComplete="off" spellCheck={false} required />
+                    <button className="settings-btn-primary" type="submit">Open</button>
+                  </form>
+                )}
               </div>
             )}
 

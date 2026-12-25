@@ -73,8 +73,8 @@ export function authHeaders(): Record<string, string> {
 // The backend tags gate refusals with a `code` (see app/core/security.py);
 // App.jsx listens for this and swaps in the matching access screen.
 export const GATE_EVENT = "zenith:access-gate";
-export type GateKind = "auth" | "remote";
-const GATE_CODES: Record<string, GateKind> = { auth_required: "auth", remote_access_blocked: "remote" };
+export type GateKind = "auth" | "remote" | "vault";
+const GATE_CODES: Record<string, GateKind> = { auth_required: "auth", remote_access_blocked: "remote", encryption_locked: "vault" };
 
 interface ErrorBody {
   detail?: unknown;
@@ -400,9 +400,10 @@ export const api = {
 
   // Full backup (DB + config.json + attachments), distinct from the data-only
   // export above. See app/api/backup.py.
-  inspectBackup: (file: File) => {
+  inspectBackup: (file: File, code = "") => {
     const form = new FormData();
     form.append("file", file);
+    form.append("code", code);
     return request("/api/backup/inspect", { method: "POST", body: form }).then((r) => r.json());
   },
   testWebhook: (id: string) => request(`/api/webhooks/${id}/test`, { method: "POST" }).then((r) => r.json()),
@@ -410,10 +411,20 @@ export const api = {
   webhookDeliveries: (id?: string) =>
     request(`/api/webhooks/deliveries${id ? `?webhook_id=${encodeURIComponent(id)}` : ""}`).then((r) => r.json()),
   backupUrl: () => `${BASE}/api/backup/create`,
-  restoreBackup: (file: File, confirm: boolean) => {
+  encryptionStatus: () => request("/api/encryption/status").then((r) => r.json()),
+  encryptionOffer: () => request("/api/encryption/offer", { method: "POST" }).then((r) => r.json()),
+  encryptionEnable: (typed: string) =>
+    request("/api/encryption/enable", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ typed }) }).then((r) => r.json()),
+  encryptionDisable: () => request("/api/encryption/disable", { method: "POST" }).then((r) => r.json()),
+  encryptionCode: () => request("/api/encryption/code", { method: "POST" }).then((r) => r.json()),
+  encryptionUnlock: (code: string) =>
+    request("/api/encryption/unlock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).then((r) => r.json()),
+  encryptionRetry: () => request("/api/encryption/retry", { method: "POST" }).then((r) => r.json()),
+  restoreBackup: (file: File, confirm: boolean, code = "") => {
     const form = new FormData();
     form.append("file", file);
     form.append("confirm", confirm ? "true" : "false");
+    form.append("code", code);
     return request("/api/backup/restore", { method: "POST", body: form }).then((r) => r.json());
   },
 
