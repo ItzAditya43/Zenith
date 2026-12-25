@@ -164,8 +164,8 @@ jobs:
             | **Linux** | `.AppImage` (any distro: `chmod +x` and run) or `.deb` (Debian/Ubuntu) |
             | **macOS** (Apple silicon) | `.dmg` — not notarized yet: right-click → Open the first time |
 
-            Zenith needs [Ollama](https://ollama.com) running on the same machine. On first launch it checks
-            your hardware and suggests models that fit.
+            Zenith works with an API key from a model provider, with local models through
+            [Ollama](https://ollama.com), or both. The first launch walks you through either.
 
             What's new: see [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md).
           # Built as a draft so a half-finished matrix never shows up as

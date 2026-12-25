@@ -9,6 +9,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-26",
+    title: "Your data, locked and recoverable",
+    items: [
+      "Encrypt your chats, search index and attachments. The key stays in your computer's keyring, with a recovery code for everything else. Turn it on in Settings → Data.",
+      "Trash: deleted chats, messages, notes, to-dos, events, memories and reports can be put back for 30 days.",
+      "Download a chat as one zip with its files and sources, and import it into another Zenith.",
+      "Limit what the agent may do in each project: folders, commands, websites, and actions that always ask or never happen.",
+      "Replay an agent run to see what other settings or limits would have changed, without calling a model.",
+    ],
+  },
+  {
     version: "1.4.1",
     date: "2026-12-25",
     title: "A companion on your desktop",

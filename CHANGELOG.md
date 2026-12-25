@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-26
+
 ### Added
 - Encryption at rest (Settings → Data): the database, search index and attachments, with the key in your computer's keyring and a recovery code for everything else. Backups made while it's on are encrypted too. Off until you turn it on.
 - Trash: deleted chats (with their attachments), messages, notes, to-dos, events, memories and research reports can be put back for 30 days, or as long as you choose. Every delete offers Undo. Search looks inside deleted things too.
