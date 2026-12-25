@@ -18,6 +18,7 @@ import { buildCommands } from "./lib/commands.js";
 import ChatHeader from "./components/ChatHeader.jsx";
 import DialogHost from "./components/DialogHost.jsx";
 import { confirmDialog, promptDialog } from "./lib/dialogs.js";
+import { SpeechQueue } from "./lib/speech";
 
 // Overlay panels load on first open instead of with the app: they were ~half
 // of the startup bundle and most sessions never open most of them. Each gets
@@ -58,6 +59,7 @@ const NotificationsPanel = lazyPanel(() => import("./components/NotificationsPan
 const TemplateFillDialog = lazyPanel(() => import("./components/TemplateFillDialog.jsx"));
 const ShareDialog = lazyPanel(() => import("./components/ShareDialog.jsx"));
 const CleanupPanel = lazyPanel(() => import("./components/CleanupPanel.jsx"));
+const TodayCard = lazyPanel(() => import("./components/TodayCard.jsx"));
 const GetStarted = lazyPanel(() => import("./components/GetStarted.jsx"));
 const MailPanel = lazyPanel(() => import("./components/MailPanel.jsx"));
 const GroupChatPicker = lazyPanel(() => import("./components/GroupChatPicker.jsx"));
@@ -786,37 +788,38 @@ export default function App() {
     }
   };
 
-  const playReply = async (text) => {
-    try {
-      setStatus("speaking");
-      await setAudioAndPlay(text);
-    } catch {
-      setStatus("idle");
-    }
+  const speechRef = useRef(null);
+  const stopSpeaking = () => {
+    speechRef.current?.stop();
+    speechRef.current = null;
+    audioRef.current?.pause();
   };
-
-  const setAudioAndPlay = async (text) => {
-    const res = await fetch(api.speakUrl(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok) {
-      setStatus("idle");
-      return;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    if (audioRef.current) {
-      audioRef.current.src = url;
-      audioRef.current.onended = () => {
-        setStatus("idle");
-        // Continuous mode: hand the mic back the instant the reply finishes
-        // speaking, so the conversation keeps flowing hands-free.
-        if (continuousVoice) setAutoListenNonce(Date.now());
-      };
-      await audioRef.current.play();
-    }
+  // Reads a reply aloud sentence by sentence while it's still being written.
+  const startSpeaking = () => {
+    if (!audioRef.current) return null;
+    stopSpeaking();
+    const queue = new SpeechQueue(
+      audioRef.current,
+      async (sentence) => {
+        const res = await fetch(api.speakUrl(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ text: sentence }),
+        });
+        return res.ok ? URL.createObjectURL(await res.blob()) : null;
+      },
+      {
+        start: () => setStatus("speaking"),
+        done: () => {
+          setStatus("idle");
+          // Continuous mode: hand the mic back the instant the reply finishes
+          // speaking, so the conversation keeps flowing hands-free.
+          if (continuousVoice) setAutoListenNonce(Date.now());
+        },
+      }
+    );
+    speechRef.current = queue;
+    return queue;
   };
 
   const handleStop = () => {
@@ -824,10 +827,7 @@ export default function App() {
       abortRef.current.abort();
       abortRef.current = null;
     }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
+    stopSpeaking();
     setStatus("idle");
     setMessages((m) =>
       m.map((msg) => (msg.streaming ? { ...msg, streaming: false, interrupted: true } : msg))
@@ -1170,6 +1170,7 @@ export default function App() {
         )
       );
     };
+    const speech = voiceReplyEnabled ? startSpeaking() : null;
     await api.streamChat(
       { conversationId: activeId, message: text, attachmentIds, webSearch, agentMode, deepResearch, researchPlan, editOf, regenerateOf, modelOverride },
       (event) => {
@@ -1296,6 +1297,7 @@ export default function App() {
           );
         } else if (event.type === "token") {
           fullText += event.text;
+          speech?.push(event.text);
           if (thinkingStartedAt && !thoughtFor) thoughtFor = Date.now() - thinkingStartedAt;
           // One render per animation frame instead of one per token: an even
           // cadence for bursty local models, and far less work on fast ones.
@@ -1329,8 +1331,8 @@ export default function App() {
           setConversations((cs) =>
             cs.map((c) => (c.id === activeId ? { ...c, updated_at: Date.now() / 1000 } : c))
           );
-          if (voiceReplyEnabled && fullText.trim()) {
-            playReply(fullText);
+          if (speech && fullText.trim()) {
+            speech.finish();
           } else {
             setStatus("idle");
           }
@@ -1521,17 +1523,16 @@ export default function App() {
             onTap={() => {
               if (micPhase === "listening") setVoiceStopNonce(Date.now());
               else if (status === "speaking") {
-                audioRef.current?.pause();
-                setStatus("idle");
+                handleStop();
                 setAutoListenNonce(Date.now());
               } else if (!micPhase && status === "idle") setAutoListenNonce(Date.now());
             }}
             onBargeIn={() => {
-              audioRef.current?.pause();
-              setStatus("idle");
+              handleStop(); // also stops a reply that's still being written
               setAutoListenNonce(Date.now());
             }}
             onExit={() => {
+              stopSpeaking();
               if (micPhase === "listening") setVoiceStopNonce(Date.now());
               setContinuousVoice(false);
             }}
@@ -1936,6 +1937,7 @@ export default function App() {
             onOpenTour={() => setOnboardingOpen(true)}
             onFocusComposer={() => document.querySelector(".composer textarea")?.focus()}
           />
+          <TodayCard onOpenSettings={openSettingsAt} onOpenTodos={() => setTodosOpen(true)} />
           <div className="hero-cards" role="group" aria-label="Start with">
             <button className="hero-card" onClick={handleOpenCode}>
               <span className="hero-card-icon"><Icon name="terminal" size={16} /></span>

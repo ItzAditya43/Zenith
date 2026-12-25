@@ -158,6 +158,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # is a personal-use app, not a multi-tenant one. Use an app password,
     # not your real account password, where the provider supports it. ---
     "email_enabled": False,
+    "email_auto_drafts": False,   # write reply drafts for mail that needs an answer (saved for review, never sent)
     "email_imap_host": "",
     "email_imap_port": 993,
     "email_smtp_host": "",
@@ -215,6 +216,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "agent_auto_check": False,
     # Off by default: on the agent eval, qwen3.5:4b scored 8/10 with the JSON
     # protocol and 3/10 with Ollama's native `tools` API (2026-11-13).
+    "agent_tool_protocol": "auto",   # "auto" | "native" | "json" — how the agent asks a model for tool calls
+    "agent_adapt_to_model": True,    # shorter tool list and a worked example for local models of ~4B or less
     "agent_native_tools": False,     # use Ollama's `tools` API on models that support it       # auto-run the check command after each file edit
     "terminal_allow_remote": False,
     "desktop_control_enabled": False,  # agent may act on the real desktop (desktop_control.py)

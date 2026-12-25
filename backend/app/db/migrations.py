@@ -1156,6 +1156,18 @@ def _import_batches(conn: sqlite3.Connection) -> None:
     if "batch_id" not in cols:
         conn.execute("ALTER TABLE import_fingerprints ADD COLUMN batch_id TEXT")
 
+
+def _today_and_learning(conn: sqlite3.Connection) -> None:
+    """Rows hidden from the Today view until tomorrow, and what you decided
+    about suggestions learned from your corrections."""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS today_dismissed (key TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (key, day));
+        CREATE TABLE IF NOT EXISTS learning_decisions (
+            key TEXT PRIMARY KEY, status TEXT NOT NULL, title TEXT NOT NULL, undo TEXT, at REAL NOT NULL);
+        """
+    )
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "baseline", _baseline),
     (2, "attachments_table", _attachments_table),
@@ -1219,6 +1231,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (60, "watched_folder_patterns", _watched_folder_patterns),
     (61, "todo_priority_project_note_versions", _todo_priority_project_note_versions),
     (62, "import_batches", _import_batches),
+    (63, "today_and_learning", _today_and_learning),
 ]
 
 

@@ -39,6 +39,7 @@ from app.api import (
     sync,
     system,
     terminal,
+    today,
     traces,
     upload,
     usage_stats,
@@ -378,3 +379,4 @@ app.include_router(providers.router)
 app.include_router(desktop.router)
 app.include_router(workflows.router)
 app.include_router(feedback.router)
+app.include_router(today.router)

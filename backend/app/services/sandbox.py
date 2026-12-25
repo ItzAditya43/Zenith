@@ -141,6 +141,12 @@ def _bwrap_argv(command: str, root: Path, cwd: str | None) -> list[str]:
     return argv
 
 
+def isolated_argv(command: str, root: Path) -> list[str]:
+    """bubblewrap with no network, whatever the agent's sandbox settings
+    say — for running untrusted snippets such as benchmark answers."""
+    return [a for a in _bwrap_argv(command, root, None) if a != "--share-net"]
+
+
 def build_argv(command: str, root: Path, cwd: str | None, name: str, interactive: bool = False) -> list[str]:
     if mode() == "bwrap":
         return _bwrap_argv(command, root, cwd)

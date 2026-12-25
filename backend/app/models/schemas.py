@@ -112,6 +112,9 @@ class ConfigPatch(StrictModel):
     agent_check_command: str | None = Field(default=None, max_length=500)
     agent_auto_check: bool | None = None
     agent_native_tools: bool | None = None
+    email_auto_drafts: bool | None = None
+    agent_tool_protocol: Literal["auto", "native", "json"] | None = None
+    agent_adapt_to_model: bool | None = None
     agent_repo_map: bool | None = None
     terminal_allow_remote: bool | None = None
     desktop_control_enabled: bool | None = None

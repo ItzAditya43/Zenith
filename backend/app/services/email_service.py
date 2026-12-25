@@ -416,7 +416,10 @@ async def scan_for_urgent(limit: int = 10) -> int:
     """Background timer entry point (main.py): triage new mail and return
     how many urgent messages it found. Never raises."""
     try:
-        return (await triage(limit))["urgent"]
+        urgent = (await triage(limit))["urgent"]
+        from app.services import today_service
+        await today_service.auto_draft()
+        return urgent
     except Exception as exc:  # noqa: BLE001
         log.warning("email.triage_failed", error=str(exc))
         return 0

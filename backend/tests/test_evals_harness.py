@@ -10,7 +10,7 @@ async def test_routing_and_rag_suites_run(fake_ollama):
 
     settings.update({"rag_embedding_model": "nomic-embed-text"})
     routing = await run_routing(argparse.Namespace())
-    assert routing.total == 16 and routing.score >= 0.9
+    assert routing.total == 27 and routing.score >= 0.9
     rag = await run_rag(argparse.Namespace(k=3))
     assert rag.total == 8 and rag.score >= 0.75
 

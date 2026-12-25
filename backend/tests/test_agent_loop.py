@@ -331,6 +331,8 @@ async def test_repeated_tool_sequence_is_promoted_to_a_skill(agent):
 
 
 async def test_subagent_runs_its_own_loop_and_reports_back(agent):
+    from app.core.config import settings
+    settings.update({"agent_adapt_to_model": False})  # a 3B model normally isn't offered sub-agents
     agent["fake"].tool("spawn_subagent", task="list the files")
     agent["fake"].tool("list_dir", path=".")          # sub-agent's step
     agent["fake"].final("found hello.py")              # sub-agent's summary
@@ -344,6 +346,8 @@ async def test_subagent_runs_its_own_loop_and_reports_back(agent):
 
 
 async def test_subagent_cannot_spawn_another(agent):
+    from app.core.config import settings
+    settings.update({"agent_adapt_to_model": False})  # a 3B model normally isn't offered sub-agents
     agent["fake"].tool("spawn_subagent", task="recurse")
     agent["fake"].tool("spawn_subagent", task="deeper")
     agent["fake"].final("stopped recursing")

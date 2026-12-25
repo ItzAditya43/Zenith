@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from app.core.config import settings
 from app.services import tts_service, whisper_service
@@ -58,7 +59,8 @@ async def speak(body: SpeakRequest):
         wav_path = await asyncio.to_thread(tts_service.synthesize, body.text)
     except Exception as exc:
         raise HTTPException(500, f"Speech synthesis failed: {exc}") from exc
-    return FileResponse(wav_path, media_type="audio/wav", filename="speech.wav")
+    return FileResponse(wav_path, media_type="audio/wav", filename="speech.wav",
+                        background=BackgroundTask(lambda: Path(wav_path).unlink(missing_ok=True)))
 
 
 @router.get("/voices")

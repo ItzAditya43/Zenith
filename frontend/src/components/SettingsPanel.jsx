@@ -805,11 +805,6 @@ export default function SettingsPanel({
     setConfig(updated);
   };
 
-  const toggleNativeTools = async (checked) => {
-    const updated = await api.patchConfig({ agent_native_tools: checked });
-    setConfig(updated);
-  };
-
   const toggleGitCommits = async (checked) => {
     const updated = await api.patchConfig({ agent_git_commits: checked });
     setConfig(updated);
@@ -1143,7 +1138,6 @@ export default function SettingsPanel({
     handleDeleteModel,
     handleImport,
     toggleAutoCheck,
-    toggleNativeTools,
     toggleRepoMap,
     toggleGitCommits,
     addMemory,

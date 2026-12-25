@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-25
+
+### Added
+- API models first: paste a key on the home screen, in the tour or in Settings → Providers. Zenith recognises whose it is, checks it with a real reply and shows which model it will use for what. If a key's owner isn't clear it asks, and never tries the key on several companies.
+- Model routing → "API models first, this machine as backup". Cheap models answer quick messages, mid-priced ones do the rest, and local models take over when an API fails.
+- "What can this computer run?" in Installed models: which model sizes fit your memory, and roughly how fast.
+- Test your models: short, rule-checked tasks for everyday use, code, reasoning and tool calls, with speed, and a suggested model for each role.
+- Today on the home screen: tasks waiting for you, mail that needs an answer, to-dos due or overdue, failing schedules and today's events. Optionally, reply drafts written ahead for you to review.
+- Suggestions learned from your corrections, each with its evidence and an undo.
+
+### Changed
+- The agent adapts to the model: a shorter tool list and an example for small local models, built-in tool calling for API and cloud models, and one retry when a model sends broken JSON.
+- Voice replies start with the first sentence instead of after the whole answer, and skip code and links. Talking over a reply also stops it being written.
+- A computer without Ollama is no longer shown as a problem.
+
+### Fixed
+- Newer OpenAI models that reject older request settings now work, and one retired model in a provider's list no longer fails the key check.
+- An agent reply containing two tool calls was treated as unreadable. The first one now runs.
+- Spoken replies left temporary audio files behind.
+- Links to the docs from the website opened an old copy of the project.
+- macOS installers build again (unsigned).
+
 ## [1.2.8] — 2026-11-27
 
 ### Added

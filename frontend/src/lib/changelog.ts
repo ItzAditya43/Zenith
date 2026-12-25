@@ -9,6 +9,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-25",
+    title: "Bring an API key, or your own models",
+    items: [
+      "Paste an API key and Zenith sets itself up. API models can lead, with local ones as backup.",
+      "Test your models on short tasks and let the results decide which one handles what.",
+      "Today, on the home screen: what needs you across tasks, mail, to-dos and your calendar.",
+      "The agent adapts to the model driving it, which helps small local models most.",
+      "Voice replies start with the first sentence. Zenith suggests changes from your corrections, for you to accept.",
+    ],
+  },
+  {
     version: "1.2.8",
     date: "2026-11-27",
     title: "Safer, clearer, and easier to fix",

@@ -56,7 +56,7 @@ laptop with an RTX 3050 (4 GB VRAM) and 16 GB RAM:
 That is why native tool calling is off by default. Larger models are not
 tested yet. Measure your own with
 `cd backend && python -m evals agent --model <model> --repeat 3 --sandbox`
-(add `--native-tools` to compare).
+(add `--protocol native` or `json` to compare).
 
 ## Quick start
 

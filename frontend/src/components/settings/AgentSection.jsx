@@ -30,7 +30,6 @@ export default function AgentSection() {
     setAgentMode,
     saveCheckCommand,
     toggleAutoCheck,
-    toggleNativeTools,
     toggleRepoMap,
     toggleGitCommits,
     refreshMcpServers,
@@ -144,21 +143,31 @@ export default function AgentSection() {
 
       <div className="setting-row" style={{ marginTop: "0.75rem" }}>
         <div>
-          <strong>Native tool calling</strong>
+          <strong>How models call tools</strong>
           <span className="setting-hint">
-            Use Ollama&apos;s built-in tool API on models that support it instead of Zenith&apos;s
-            JSON protocol. Off by default: small models did worse with it in our tests. Worth
-            trying on larger models.
+            Automatic uses what your model did best with in Settings → Model routing → Test your models. Before a test,
+            API and cloud models use their built-in tool calling and local ones use Zenith&apos;s JSON format.
           </span>
         </div>
-        <button
-          className={`switch ${config?.agent_native_tools === true ? "switch-on" : ""}`}
-          onClick={() => toggleNativeTools(config?.agent_native_tools !== true)}
-          disabled={!config?.agent_enabled}
-          role="switch"
-          aria-checked={config?.agent_native_tools === true}
-          aria-label="Native tool calling"
-        >
+        <Select className="settings-input" aria-label="How models call tools" disabled={!config?.agent_enabled}
+          value={config?.agent_tool_protocol === "auto" && config?.agent_native_tools ? "native" : config?.agent_tool_protocol || "auto"}
+          onChange={async (e) => setConfig(await api.patchConfig({ agent_tool_protocol: e.target.value, agent_native_tools: false }))}>
+          <option value="auto">Automatic</option>
+          <option value="native">Built-in tool calling</option>
+          <option value="json">Zenith&apos;s JSON format</option>
+        </Select>
+      </div>
+
+      <div className="setting-row" style={{ marginTop: "0.75rem" }}>
+        <div>
+          <strong>Simplify for small models</strong>
+          <span className="setting-hint">
+            Local models of about 4B or less get a shorter list of tools and a worked example.
+          </span>
+        </div>
+        <button className={`switch ${config?.agent_adapt_to_model !== false ? "switch-on" : ""}`} role="switch"
+          aria-checked={config?.agent_adapt_to_model !== false} aria-label="Simplify for small models" disabled={!config?.agent_enabled}
+          onClick={async () => setConfig(await api.patchConfig({ agent_adapt_to_model: config?.agent_adapt_to_model === false }))}>
           <span className="switch-thumb" />
         </button>
       </div>

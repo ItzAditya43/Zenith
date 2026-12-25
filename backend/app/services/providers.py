@@ -370,8 +370,6 @@ def _format_instruction(fmt: Any) -> str:
 async def openai_stream(p: dict, model: str, messages: list[dict], images_b64: list[str] | None = None,
                         options: dict | None = None, fmt: Any = None, emit_thinking: bool = False,
                         timeout: float = 600, usage: dict | None = None) -> AsyncIterator[str]:
-    from app.services.ollama_client import ThinkingDelta
-
     body: dict[str, Any] = {"model": model, "messages": _openai_messages(messages, images_b64), "stream": True}
     if usage is not None and not is_local_url(p.get("base_url", "")):
         body["stream_options"] = {"include_usage": True}  # hosted APIs report real token counts
@@ -386,48 +384,75 @@ async def openai_stream(p: dict, model: str, messages: list[dict], images_b64: l
         body["response_format"] = {"type": "json_object"}
         body["messages"] = [{"role": "system", "content": _format_instruction(fmt)}] + body["messages"]
     t = httpx.Timeout(15.0, read=timeout, write=60.0, connect=15.0)
-    async with httpx.AsyncClient(timeout=t) as c:
-        try:
-            async with c.stream("POST", f"{p['base_url']}/chat/completions", headers=_headers(p), json=body) as r:
-                if r.status_code != 200:
-                    raise _err(p, r.status_code, (await r.aread()).decode(errors="ignore"))
-                async for line in r.aiter_lines():
-                    line = line.strip()
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    if not isinstance(chunk, dict):
-                        continue
-                    u = chunk.get("usage")
-                    if usage is not None and isinstance(u, dict) and u.get("completion_tokens") is not None:
-                        usage["input"] = int(u.get("prompt_tokens") or 0)
-                        usage["output"] = int(u.get("completion_tokens") or 0)
-                    choices = chunk.get("choices")
-                    for ch in choices if isinstance(choices, list) else []:
-                        delta = ch.get("delta") if isinstance(ch, dict) else None
-                        if not isinstance(delta, dict):
+    try:
+        async with httpx.AsyncClient(timeout=t) as c:
+            for attempt in range(3):
+                async with c.stream("POST", f"{p['base_url']}/chat/completions", headers=_headers(p), json=body) as r:
+                    if r.status_code != 200:
+                        text = (await r.aread()).decode(errors="ignore")
+                        if attempt < 2 and r.status_code == 400 and _adapt_body(body, text):
                             continue
-                        think = delta.get("reasoning_content") or delta.get("reasoning")
-                        if emit_thinking and isinstance(think, str) and think:
-                            yield ThinkingDelta(think)
-                        piece = delta.get("content")
-                        if isinstance(piece, str) and piece:
-                            yield piece
-        except httpx.ConnectError as exc:
-            raise ProviderError(f"Can't reach {p.get('name', p['id'])} at {p['base_url']}.") from exc
-        except httpx.ReadTimeout as exc:
-            raise ProviderError(f"{p.get('name', p['id'])} didn't answer within {int(timeout)}s.") from exc
-        except httpx.TimeoutException as exc:
-            raise ProviderError(f"{p.get('name', p['id'])} timed out ({type(exc).__name__}).") from exc
-        except httpx.HTTPError as exc:
-            # Dropped connection mid-stream, broken chunked encoding, etc.
-            raise ProviderError(f"Lost the connection to {p.get('name', p['id'])} mid-reply: {type(exc).__name__}.") from exc
+                        raise _err(p, r.status_code, text)
+                    async for piece in _read_sse(r, usage, emit_thinking):
+                        yield piece
+                    return
+    except httpx.ConnectError as exc:
+        raise ProviderError(f"Can't reach {p.get('name', p['id'])} at {p['base_url']}.") from exc
+    except httpx.ReadTimeout as exc:
+        raise ProviderError(f"{p.get('name', p['id'])} didn't answer within {int(timeout)}s.") from exc
+    except httpx.TimeoutException as exc:
+        raise ProviderError(f"{p.get('name', p['id'])} timed out ({type(exc).__name__}).") from exc
+    except httpx.HTTPError as exc:
+        # Dropped connection mid-stream, broken chunked encoding, etc.
+        raise ProviderError(f"Lost the connection to {p.get('name', p['id'])} mid-reply: {type(exc).__name__}.") from exc
+
+
+def _adapt_body(body: dict[str, Any], error: str) -> bool:
+    """Servers disagree on parameters: newer OpenAI models want
+    max_completion_tokens and a fixed temperature, some reject JSON mode or
+    stream_options. When a 400 names one, adjust and say "try again"."""
+    e = error.lower()
+    if "max_tokens" in body and "max_completion_tokens" in e:
+        body["max_completion_tokens"] = body.pop("max_tokens")
+        return True
+    for param in ("temperature", "response_format", "stream_options"):
+        if param in body and param in e:
+            body.pop(param)
+            return True
+    return False
+
+
+async def _read_sse(r: httpx.Response, usage: dict | None, emit_thinking: bool) -> AsyncIterator[str]:
+    from app.services.ollama_client import ThinkingDelta
+
+    async for line in r.aiter_lines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(chunk, dict):
+            continue
+        u = chunk.get("usage")
+        if usage is not None and isinstance(u, dict) and u.get("completion_tokens") is not None:
+            usage["input"] = int(u.get("prompt_tokens") or 0)
+            usage["output"] = int(u.get("completion_tokens") or 0)
+        choices = chunk.get("choices")
+        for ch in choices if isinstance(choices, list) else []:
+            delta = ch.get("delta") if isinstance(ch, dict) else None
+            if not isinstance(delta, dict):
+                continue
+            think = delta.get("reasoning_content") or delta.get("reasoning")
+            if emit_thinking and isinstance(think, str) and think:
+                yield ThinkingDelta(think)
+            piece = delta.get("content")
+            if isinstance(piece, str) and piece:
+                yield piece
 
 
 async def openai_tools(p: dict, model: str, messages: list[dict], tools: list[dict], timeout: float = 600) -> dict:

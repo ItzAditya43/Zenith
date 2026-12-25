@@ -599,6 +599,18 @@ export const api = {
       method: "DELETE",
     }).then((r) => r.json()),
 
+  today: () => request("/api/today").then((r) => r.json()),
+  dismissToday: (key: string) =>
+    request("/api/today/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) }),
+  restoreToday: () => request("/api/today/restore", { method: "POST" }),
+  learning: () => request("/api/routing/learning").then((r) => r.json()),
+  decideLearning: (key: string, action: string) => request(`/api/routing/learning/${key}/${action}`, { method: "POST" }),
+  benchmarks: () => request("/api/routing/benchmarks").then((r) => r.json()),
+  runBenchmark: (models: string[], onEvent: StreamHandler, signal?: AbortSignal) =>
+    streamSSE("/api/routing/benchmarks/run", { models }, onEvent, signal),
+  applyBenchmark: (roles: string[]) =>
+    request("/api/routing/benchmarks/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roles }) }).then((r) => r.json()),
+  forgetBenchmark: (model: string) => request(`/api/routing/benchmarks/${model}`, { method: "DELETE" }).then((r) => r.json()),
   hardwareFits: () => request("/api/hardware/fits").then((r) => r.json()),
   hardwareReport: () => request("/api/hardware").then((r) => r.json()),
   modelLibrary: (q = "", category = "") =>

@@ -67,9 +67,9 @@ async def _stream_once(p: dict, model: str) -> tuple[str, float]:
     t0 = time.perf_counter()
     first = None
     out = []
-    gen = (providers.anthropic_stream(p, model, msgs, None, {"num_predict": 16})
+    gen = (providers.anthropic_stream(p, model, msgs, None, {"num_predict": 400})
            if p.get("kind") == "anthropic" else
-           providers.openai_stream(p, model, msgs, None, {"num_predict": 16}, timeout=60))
+           providers.openai_stream(p, model, msgs, None, {"num_predict": 400}, timeout=60))
     async for piece in gen:
         if type(piece).__name__ == "ThinkingDelta":
             continue
@@ -81,16 +81,13 @@ async def _stream_once(p: dict, model: str) -> tuple[str, float]:
     return "".join(out).strip(), ((first or time.perf_counter()) - t0) * 1000
 
 
-def _pick_chat_model(models: list[str]) -> str | None:
-    chat = [m for m in models if "embedding" not in providers.guess_capabilities(m)
-            and not re.search(r"(whisper|tts|dall-e|image|moderation|rerank)", m, re.I)]
-    if not chat:
-        return None
-    for pref in ("mini", "flash", "haiku", "small", "8b", "7b"):
-        hit = next((m for m in chat if pref in m.lower()), None)
-        if hit:
-            return hit  # a small, cheap model keeps the check fast and nearly free
-    return chat[0]
+def _chat_candidates(models: list[str]) -> list[str]:
+    """Up to three chat models to try, cheapest-and-newest first. Providers
+    list retired models too, so one refusal doesn't mean a bad key."""
+    from app.services.router import rank_remote
+
+    ranked = [n.split("::", 1)[1] for n in rank_remote("small_fast", [f"candidate::{m}" for m in models])]
+    return ranked[:3]
 
 
 async def check(entry: dict, model: str | None = None, thorough: bool = False) -> dict[str, Any]:
@@ -148,17 +145,26 @@ async def check(entry: dict, model: str | None = None, thorough: bool = False) -
     step("models", "Models", True, f"{len(names)} available")
     models = [{"name": n, "caps": caps_of(n)} for n in names[:500]]
 
-    chat_model = model if model in names else _pick_chat_model(names)
+    candidates = [model] if model in names else _chat_candidates(names)
+    chat_model = candidates[0] if candidates else None
     if not chat_model:
         step("chat", "Chat reply", None, "Only embedding or special-purpose models are listed; chat wasn't tested.")
         return done("This provider can be used for embeddings.", models)
-    try:
-        text, ttft = await _stream_once(p, chat_model)
-        if not text:
-            raise providers.ProviderError("The model returned an empty reply.")
-        step("chat", "Chat reply", True, f"{chat_model} answered “{text[:30]}” · first token in {ttft / 1000:.1f}s")
-    except Exception as exc:  # noqa: BLE001
-        step("chat", "Chat reply", False, f"{chat_model}: {exc}", _fix_for(p, str(exc)))
+    failure: Exception | None = None
+    for chat_model in candidates:
+        try:
+            text, ttft = await _stream_once(p, chat_model)
+            if not text:
+                raise providers.ProviderError("The model returned an empty reply.")
+            step("chat", "Chat reply", True, f"{chat_model} answered “{text[:30]}” · first token in {ttft / 1000:.1f}s")
+            failure = None
+            break
+        except Exception as exc:  # noqa: BLE001
+            failure = exc
+            if re.search(r"returned (401|402|403|429)\b", str(exc)):
+                break  # about the account, not the model
+    if failure is not None:
+        step("chat", "Chat reply", False, f"{chat_model}: {failure}", _fix_for(p, str(failure)))
         return done("The connection works but this model didn't answer — try another model or fix the step above.", models, chat_model)
 
     if thorough:
@@ -178,5 +184,5 @@ async def check(entry: dict, model: str | None = None, thorough: bool = False) -
                 step("embeddings", "Embeddings", bool(vec), f"{emb} · {len(vec)} dimensions")
             except Exception as exc:  # noqa: BLE001
                 step("embeddings", "Embeddings", None, f"{emb}: {str(exc)[:120]}")
-    remote_note = "" if local else " It runs on the provider's servers and may cost money per message; Zenith only uses it when you pick it."
+    remote_note = "" if local else " It runs on the provider's servers and may cost money per message."
     return done(f"Ready. Save it, then pick one of its models from any model menu.{remote_note}", models, chat_model)

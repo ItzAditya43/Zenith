@@ -4,6 +4,8 @@ import { recommendedModelForRole, ROLES, ROLE_LABEL } from "./constants.js";
 import { api } from "../../lib/api";
 import { useSettings } from "./SettingsContext.js";
 import Select from "../Select.jsx";
+import BenchmarkPanel from "./BenchmarkPanel.jsx";
+import LearningPanel from "./LearningPanel.jsx";
 
 /** Settings → "routing" section. State lives in SettingsPanel (see SettingsContext). */
 export default function RoutingSection() {
@@ -15,7 +17,6 @@ export default function RoutingSection() {
     unavailableModels = {},
     saveError,
     setSaveError,
-    overrideSummary,
     refreshModels,
     setOverride,
     setConfig,
@@ -115,40 +116,9 @@ export default function RoutingSection() {
         })}
       </div>
 
-      {overrideSummary.length > 0 && (
-        <div className="settings-subsection" style={{ marginTop: "1.5rem" }}>
-          <h4 className="settings-section-title" style={{ fontSize: "0.95rem" }}>
-            Learned from your corrections
-          </h4>
-          <p className="settings-section-desc settings-section-desc-inline">
-            Whenever you manually pick a different model than the one auto-routing chose,
-            Zenith remembers it. These are patterns from the last 30 days — pin one to stop
-            the router guessing wrong for that kind of message.
-          </p>
-          <ul className="role-grid" style={{ listStyle: "none", padding: 0 }}>
-            {overrideSummary.map((o) => (
-              <li className="role-card" key={`${o.auto_role}-${o.auto_model}-${o.override_model}`}>
-                <span className="role-card-dot" aria-hidden="true" />
-                <span className="role-card-label">
-                  {ROLE_LABEL[o.auto_role] || o.auto_role}
-                </span>
-                <span className="settings-section-desc-inline">
-                  You've sent {ROLE_LABEL[o.auto_role]?.toLowerCase() || o.auto_role}-flagged
-                  messages to <code>{o.override_model}</code> instead of the auto-picked{" "}
-                  <code>{o.auto_model}</code> — {o.count} time{o.count === 1 ? "" : "s"}.
-                </span>
-                <button
-                  className="text-btn role-card-recommend"
-                  onClick={() => setOverride(o.auto_role, o.override_model)}
-                  title={`Pin ${o.override_model} to the "${o.auto_role}" role`}
-                >
-                  Pin this
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <BenchmarkPanel models={models} onApplied={() => api.getConfig().then(setConfig).catch(() => {})} />
+
+      <LearningPanel onChanged={() => api.getConfig().then(setConfig).catch(() => {})} />
       <FeedbackTable />
     </section>
   );
@@ -165,8 +135,7 @@ function FeedbackTable() {
     <div style={{ marginTop: "1.5rem" }}>
       <h3 className="settings-section-title">Your feedback</h3>
       <p className="settings-section-desc">
-        From the thumbs and “Wrong model?” buttons under replies. Zenith doesn't change routing from this on its own;
-        use it to decide what to pin above. <button className="text-btn" onClick={() => openModelCompare()}>Compare models side by side</button>
+        From the thumbs and “Wrong model?” buttons under replies. <button className="text-btn" onClick={() => openModelCompare()}>Compare models side by side</button>
       </p>
       {data.models.length === 0 ? <p className="setting-hint">No feedback yet.</p> : (
         <table className="fb-table">

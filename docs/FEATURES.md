@@ -365,6 +365,40 @@ badge with the model used and why.
   `model_overrides` pinning — no separate mechanism, no ML, just counting
   what you actually did.
 
+### Testing your models
+
+`app/services/benchmark_service.py`, Settings → Model routing → Test your
+models. About twenty short tasks per model in four areas (everyday
+instructions, code, reasoning, tool calls), each checked by a rule, plus
+time to first word and speed. It suggests a model per role; "Use these" pins
+them. Scores within one task count as a tie and speed decides. Tool calls
+are inspected, never run; code a model writes runs only inside bubblewrap
+without network, and those tasks are skipped if bubblewrap isn't installed.
+
+The agent also uses the result to decide **how** to ask each model for tool
+calls (built-in tool calling or Zenith's JSON format). Before a test, API
+and cloud models use built-in calling and local ones use JSON. Local models
+of about 4B or less get a shorter tool list and a worked example.
+
+### Learning from corrections
+
+`app/services/learning_service.py`, Settings → Model routing. Switching
+models by hand, disliking replies, flagging "wrong model", writing notes on
+replies and undoing agent runs are counted over 60 days. Three of the same
+kind (two for notes) become a suggestion with its evidence: pin another
+model, or remember a preference. Nothing is pinned or saved until you
+accept, and each decision can be undone.
+
+### Today
+
+`app/services/today_service.py`, on the home screen. One list of what needs
+you: background tasks waiting for an OK, urgent or unanswered mail, overdue
+and due to-dos, failing schedules, memories to approve, and what's left on
+the calendar. It reads the local database only, so it costs nothing to open.
+Rows can be hidden until tomorrow. "Write reply drafts for me" (Settings →
+Email, off by default) prepares up to three drafts per mail check; they are
+saved for review and never sent on their own.
+
 ### Memory & personalization
 
 **Long chats.** Only the last `max_context_messages` (24) messages are sent

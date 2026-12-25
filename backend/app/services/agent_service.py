@@ -193,12 +193,30 @@ TOOLS: dict[str, dict[str, str]] = {
 _DESKTOP_TOOLS = {n for n in TOOLS if n.startswith("desktop_")}
 
 
-def _active_tools() -> dict[str, dict[str, str]]:
-    """The tool set offered this turn: desktop control only when enabled."""
+# What a small model gets: the tools most tasks need. Thirty similar choices
+# make a 1-4B model pick badly and fill its short context.
+_CORE_TOOLS = {"bash", "read_file", "write_file", "edit_file", "list_dir", "grep", "glob", "git", "run_checks",
+               "web_search", "fetch_url", "note_add", "todo_add"}
+SMALL_MODEL_B = 4.5
+
+
+def _is_small(model: str | None) -> bool:
+    """A local model of about 4B parameters or less."""
+    from app.services.router import _params_b, is_cloud_model
+    if not model or is_cloud_model(model) or not settings.get("agent_adapt_to_model", True):
+        return False
+    size = _params_b(model)
+    return size is not None and size <= SMALL_MODEL_B
+
+
+def _active_tools(model: str | None = None) -> dict[str, dict[str, str]]:
+    """The tool set offered this turn: desktop control only when enabled,
+    and a short list for small local models."""
     from app.services import desktop_control
-    if desktop_control.enabled():
-        return TOOLS
-    return {k: v for k, v in TOOLS.items() if k not in _DESKTOP_TOOLS}
+    tools = TOOLS if desktop_control.enabled() else {k: v for k, v in TOOLS.items() if k not in _DESKTOP_TOOLS}
+    if _is_small(model):
+        return {k: v for k, v in tools.items() if k in _CORE_TOOLS or k in _DESKTOP_TOOLS}
+    return tools
 
 _SYSTEM_PROMPT_HEADER = """You are Zenith operating in agent mode: you can use tools across multiple
 steps to satisfy the user's request, instead of answering from memory alone.
@@ -216,6 +234,16 @@ Rules:
 - Only use a tool when it actually helps; otherwise answer directly with {"final": ...}.
 - Never invent a tool result — wait for the real one.
 - Once you have enough information, stop and return {"final": ...}. Don't over-explore.
+"""
+
+_SMALL_MODEL_EXAMPLE = """
+Example. The user asks: "Change debug to false in app.ini"
+You reply:   {"tool": "read_file", "args": {"path": "app.ini"}}
+You are shown the file, then reply:
+             {"tool": "edit_file", "args": {"path": "app.ini", "old_string": "debug = true", "new_string": "debug = false"}}
+You are shown the result, then reply:
+             {"final": "Set debug to false in app.ini."}
+Do the work with tools. Never say something is done unless a tool result showed it.
 """
 
 
@@ -241,13 +269,14 @@ async def _repo_map_block(workdir: str | None, query: str = "") -> str:
     )
 
 
-def _build_system_prompt(mcp_tools: list[dict]) -> str:
+def _build_system_prompt(mcp_tools: list[dict], model: str | None = None) -> str:
     """Built per-turn rather than a module constant: MCP tools come from
     whatever servers are enabled right now, discovered fresh each turn
     since they can be added/removed from Settings between conversations."""
-    lines = [f"- {name}: {spec['description']}" for name, spec in _active_tools().items()]
+    lines = [f"- {name}: {spec['description']}" for name, spec in _active_tools(model).items()]
     lines += [f"- {t['agent_tool_name']}: {t['description']}" for t in mcp_tools]
-    return _SYSTEM_PROMPT_HEADER + "\n".join(lines) + _SYSTEM_PROMPT_FOOTER
+    return (_SYSTEM_PROMPT_HEADER + "\n".join(lines) + _SYSTEM_PROMPT_FOOTER
+            + (_SMALL_MODEL_EXAMPLE if _is_small(model) else ""))
 
 _SAFE_BASH_CMDS = {
     "ls", "cat", "pwd", "echo", "grep", "find", "head", "tail", "wc",
@@ -1376,7 +1405,17 @@ async def _next_step(
             step = _parse_step(raw)
             return (step if step else ({"final": raw.strip()} if raw.strip() else None)), raw
     raw = await client.chat(model, messages, format=tool_schema)
-    return _parse_step(raw), raw
+    step = _parse_step(raw)
+    if step is None and _looks_like_a_broken_call(raw):
+        # One chance to fix its own JSON, instead of showing half a tool
+        # call to the user as the answer.
+        raw = await client.chat(model, [*messages, {"role": "assistant", "content": raw[:2000]}, {
+            "role": "user",
+            "content": "That wasn't valid JSON, so nothing ran. Send the same step again as one JSON object only: "
+                       '{"tool": "<name>", "args": {...}} or {"final": "<answer>"}.',
+        }], format=tool_schema)
+        step = _parse_step(raw)
+    return step, raw
 
 
 def _unwrap_step(step: dict) -> dict:
@@ -1391,26 +1430,82 @@ def _unwrap_step(step: dict) -> dict:
     return step
 
 
+async def tool_protocol(client: OllamaClient, model: str) -> str:
+    """"native" (the model's own tool calling) or "json" (Zenith's
+    JSON-in-text protocol), for this model. In "auto": whichever the
+    benchmark measured as better here; before one has run, native for API
+    and cloud models (built for it) and JSON for local ones, where the
+    constrained output shape keeps small models on track."""
+    from app.services import benchmark_service
+    from app.services.router import is_cloud_model
+
+    choice = str(settings.get("agent_tool_protocol") or "auto")
+    if choice == "auto" and settings.get("agent_native_tools", False):
+        choice = "native"  # the older on/off switch
+    if choice == "json" or "tools" not in await client.capabilities(model):
+        return "json"
+    if choice == "native":
+        return "native"
+    return benchmark_service.best_protocol(model) or ("native" if is_cloud_model(model) else "json")
+
+
 async def _native_tools_for(client: OllamaClient, model: str, tool_names: list[str], mcp_by_name: dict) -> list[dict] | None:
-    if not settings.get("agent_native_tools", False):
-        return None
-    if "tools" not in await client.capabilities(model):
+    if await tool_protocol(client, model) != "native":
         return None
     return _native_tool_specs(tool_names, mcp_by_name)
 
 
-_JSON_OBJ_RE = re.compile(r"\{.*\}", re.DOTALL)
+_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_DECODER = json.JSONDecoder(strict=False)  # strict=False: models put real newlines inside strings
+
+
+def _looks_like_a_broken_call(raw: str) -> bool:
+    return "{" in (raw or "") and any(k in raw for k in ('"tool"', '"args"', '"arguments"', '"final"', "<tool_call"))
+
+
+def _normalise_step(obj: dict) -> dict:
+    """Accept the other shapes models were trained to emit for a tool call:
+    {"name", "arguments"|"parameters"}, {"tool_call"|"function": {...}}, and
+    arguments left at the top level next to "tool"."""
+    for wrapper in ("tool_call", "function"):
+        if isinstance(obj.get(wrapper), dict) and "tool" not in obj and "final" not in obj:
+            obj = obj[wrapper]
+    if "tool" not in obj and "final" not in obj and isinstance(obj.get("name"), str) \
+            and any(k in obj for k in ("arguments", "parameters", "args")):
+        obj = {**obj, "tool": obj["name"]}
+    if isinstance(obj.get("tool"), str) and obj["tool"]:
+        args = next((obj[k] for k in ("args", "arguments", "parameters", "input") if k in obj), None)
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                args = None
+        if not isinstance(args, dict):
+            args = {k: v for k, v in obj.items() if k not in ("tool", "name", "args", "arguments", "parameters", "input", "final", "thought")}
+        return _unwrap_step({"tool": obj["tool"], "args": args})
+    return obj
 
 
 def _parse_step(raw: str) -> dict | None:
-    m = _JSON_OBJ_RE.search(raw or "")
-    if not m:
-        return None
-    try:
-        obj = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
-    return _unwrap_step(obj) if isinstance(obj, dict) else None
+    """The first JSON object in the reply that is a step. Small models add
+    prose, reasoning tags, or several calls at once; the first call runs and
+    the model sees its result before deciding again."""
+    text = _THINK_RE.sub("", raw or "")
+    first: dict | None = None
+    pos = text.find("{")
+    while pos != -1:
+        try:
+            obj, end = _DECODER.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            pos = text.find("{", pos + 1)
+            continue
+        if isinstance(obj, dict):
+            step = _normalise_step(obj)
+            if any(k in step for k in ("tool", "final", "plan")):
+                return step
+            first = first or step
+        pos = text.find("{", end)
+    return first
 
 
 async def _run_subagent(
@@ -1430,7 +1525,7 @@ async def _run_subagent(
     from app.services import mcp_service
 
     max_iters = int(settings.get("agent_subagent_max_iterations", 8))
-    system = _build_system_prompt(mcp_tools) + (
+    system = _build_system_prompt(mcp_tools, model) + (
         f"\n\nWorking directory: {workdir}\n"
         "Relative paths resolve against this directory automatically."
         if workdir else ""
@@ -1446,8 +1541,8 @@ async def _run_subagent(
     ]
     client = OllamaClient()
     final_text: str | None = None
-    tool_schema = _tool_step_schema(list(_active_tools()) + list(mcp_by_name))
-    native_tools = await _native_tools_for(client, model, list(_active_tools()) + list(mcp_by_name), mcp_by_name)
+    tool_schema = _tool_step_schema(list(_active_tools(model)) + list(mcp_by_name))
+    native_tools = await _native_tools_for(client, model, list(_active_tools(model)) + list(mcp_by_name), mcp_by_name)
 
     for _ in range(max_iters):
         try:
@@ -1469,9 +1564,9 @@ async def _run_subagent(
             loop_messages.append({"role": "assistant", "content": json.dumps(step)})
             loop_messages.append({"role": "user", "content": "Error: sub-agents can't spawn further sub-agents. Do this task directly."})
             continue
-        if tool not in _active_tools() and tool not in mcp_by_name:
+        if tool not in _active_tools(model) and tool not in mcp_by_name:
             loop_messages.append({"role": "assistant", "content": json.dumps(step)})
-            allowed = ", ".join(n for n in _active_tools() if n != "spawn_subagent")
+            allowed = ", ".join(n for n in _active_tools(model) if n != "spawn_subagent")
             loop_messages.append({"role": "user", "content": f"Error: unknown tool '{tool}'. Choose one of: {allowed}."})
             continue
 
@@ -1558,7 +1653,7 @@ async def run_agent_turn(
     yield {"type": "route", "model": decision.model, "role": decision.role,
            "reason": decision.reason, "confidence": decision.confidence}
 
-    system = _build_system_prompt(mcp_tools) + (
+    system = _build_system_prompt(mcp_tools, decision.model) + (
         f"\n\nContext about this user:\n{system_text}" if system_text else ""
     ) + (
         f"\n\nWorking directory for this conversation: {workdir}\n"
@@ -1648,8 +1743,8 @@ async def run_agent_turn(
             })
             effective_mode = "full"  # approved plan runs unattended
 
-    tool_schema = _tool_step_schema(list(_active_tools()) + list(mcp_by_name))
-    native_tools = await _native_tools_for(client, decision.model, list(_active_tools()) + list(mcp_by_name), mcp_by_name)
+    tool_schema = _tool_step_schema(list(_active_tools(decision.model)) + list(mcp_by_name))
+    native_tools = await _native_tools_for(client, decision.model, list(_active_tools(decision.model)) + list(mcp_by_name), mcp_by_name)
 
     for _ in range(max_iters):
         if final_text is not None:
@@ -1672,9 +1767,9 @@ async def run_agent_turn(
 
         tool = str(step.get("tool", ""))
         args = step.get("args", {}) if isinstance(step.get("args"), dict) else {}
-        if tool not in _active_tools() and tool not in mcp_by_name:
+        if tool not in _active_tools(decision.model) and tool not in mcp_by_name:
             loop_messages.append({"role": "assistant", "content": json.dumps(step)})
-            allowed = ", ".join(list(_active_tools()) + list(mcp_by_name))
+            allowed = ", ".join(list(_active_tools(decision.model)) + list(mcp_by_name))
             loop_messages.append({"role": "user", "content": f"Error: unknown tool '{tool}'. Choose one of: {allowed}."})
             continue
 

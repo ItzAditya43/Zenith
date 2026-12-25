@@ -1,9 +1,11 @@
+import { api } from "../../lib/api";
 import { useSettings } from "./SettingsContext.js";
 
 /** Settings → "email" section. State lives in SettingsPanel (see SettingsContext). */
 export default function EmailSection() {
   const {
     config,
+    setConfig,
     emailForm,
     setEmailForm,
     emailTestStatus,
@@ -106,6 +108,18 @@ export default function EmailSection() {
 
       {config?.email_enabled && (
         <>
+          <div className="setting-row" style={{ marginTop: "1rem" }}>
+            <div className="setting-meta">
+              <span className="setting-label">Write reply drafts for me</span>
+              <span className="setting-hint">When mail needs an answer, have a draft ready in Today and Mail. Drafts wait for you; nothing is sent on its own.
+                The mail goes to whichever model you use, which may be an API.</span>
+            </div>
+            <button className={`switch ${config?.email_auto_drafts ? "switch-on" : ""}`} role="switch" aria-checked={!!config?.email_auto_drafts}
+              aria-label="Write reply drafts for me"
+              onClick={async () => setConfig(await api.patchConfig({ email_auto_drafts: !config?.email_auto_drafts }))}>
+              <span className="switch-thumb" />
+            </button>
+          </div>
           <h3 className="settings-section-title" style={{ marginTop: "1.5rem" }}>
             Inbox
           </h3>

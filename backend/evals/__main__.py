@@ -110,6 +110,39 @@ async def run_rag(args) -> SuiteResult:
     return res
 
 
+# --- memory -----------------------------------------------------------------------
+
+
+async def run_memory(args) -> SuiteResult:
+    """Does extraction keep durable facts and leave the rest alone? Each case
+    lists words a saved fact must contain, or none when nothing should be."""
+    from app.core.config import settings
+    from app.db.storage import init_db
+    from app.services import memory_service
+
+    init_db()
+    settings.update({"memory_enabled": True})
+    model = args.model or await _default_model("general")
+    settings.update({"model_overrides": {r: model for r in ("general", "small_fast")}})
+    res = SuiteResult("memory", note=f"model={model}")
+    for line in (HERE / "data" / "memory.jsonl").read_text().splitlines():
+        case = json.loads(line)
+        memory_service.clear_memories()
+        error = None
+        try:
+            await memory_service.extract_from_text(case["text"])
+        except Exception as exc:  # noqa: BLE001
+            error = str(exc)
+        facts = [m["content"].lower() for m in memory_service.list_memories()]
+        want = case["keep"]
+        ok = error is None and (any(all(w in f for w in want) for f in facts) if want else not facts)
+        res.total += 1
+        res.passed += ok
+        res.details.append({"text": case["text"][:70], "expected": want or "nothing", "got": facts, "error": error, "ok": ok})
+    settings.update({"model_overrides": {}})
+    return res
+
+
 # --- agent ------------------------------------------------------------------------
 
 
@@ -238,11 +271,13 @@ async def run_agent(args) -> SuiteResult:
     settings.update({"agent_enabled": True, "agent_mode": "full", "agent_max_iterations": int(args.max_steps),
                      "memory_enabled": False, "recall_enabled": False, "folder_recall_enabled": False,
                      "notes_todos_context_enabled": False, "agent_sandbox": "docker" if args.sandbox else "off",
-                     "agent_native_tools": bool(args.native_tools)})
+                     "agent_tool_protocol": args.protocol})
     model = args.model or await _default_model("code")
-    protocol = "native-if-supported" if args.native_tools else "json"
+    from app.services.ollama_client import OllamaClient
+    protocol = await agent_service.tool_protocol(OllamaClient(), model)
     res = SuiteResult("agent", note=f"model={model}, repeat={args.repeat}, max_steps={args.max_steps}, tools={protocol}")
-    for task in AGENT_TASKS:
+    only = {t.strip() for t in (args.tasks or "").split(",") if t.strip()}
+    for task in [t for t in AGENT_TASKS if not only or t.name in only]:
         for attempt in range(int(args.repeat)):
             work = Path(tempfile.mkdtemp(prefix=f"zenith-eval-{task.name}-"))
             task.setup(work)
@@ -266,7 +301,10 @@ async def run_agent(args) -> SuiteResult:
             res.passed += ok
             res.details.append({"task": task.name, "attempt": attempt + 1, "ok": ok, "steps": steps,
                                 "seconds": round(time.monotonic() - t0, 1), "error": error})
-    _save_agent_score(model, res.passed, res.total)
+            print(f"  {'PASS' if ok else 'FAIL'} {task.name} #{attempt + 1} · {steps} steps · {time.monotonic() - t0:.0f}s"
+                  + (f" · {error[:100]}" if error else ""), flush=True)
+    if not only:
+        _save_agent_score(model, res.passed, res.total)
     return res
 
 
@@ -281,7 +319,7 @@ async def _default_model(role: str) -> str:
     return model
 
 
-SUITES = {"routing": run_routing, "rag": run_rag, "agent": run_agent}
+SUITES = {"routing": run_routing, "rag": run_rag, "memory": run_memory, "agent": run_agent}
 
 
 def _print(res: SuiteResult, verbose: bool) -> None:
@@ -294,13 +332,13 @@ def _print(res: SuiteResult, verbose: bool) -> None:
 async def main() -> int:
     ap = argparse.ArgumentParser(prog="python -m evals", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("suites", nargs="*", help=f"any of: {', '.join(SUITES)} (default: all)")
-    ap.add_argument("--model", help="agent suite: model to drive the agent (default: best installed code model)")
+    ap.add_argument("--model", help="agent and memory suites: model to use (default: best installed one)")
     ap.add_argument("--repeat", default=1, help="agent suite: attempts per task (small models are noisy)")
+    ap.add_argument("--tasks", help="agent suite: only these tasks, comma separated")
     ap.add_argument("--max-steps", default=15, help="agent suite: tool-call budget per task")
     ap.add_argument("--sandbox", action="store_true", help="agent suite: run commands in the docker sandbox")
-    ap.add_argument("--native-tools", action="store_true",
-                    help="agent suite: use Ollama's native tool calling where the model supports it "
-                         "(default: Zenith's JSON protocol)")
+    ap.add_argument("--protocol", choices=["auto", "native", "json"], default="auto",
+                    help="agent suite: how to ask the model for tool calls (default: what Zenith would choose)")
     ap.add_argument("-k", default=3, help="rag suite: top-k for recall@k")
     ap.add_argument("--json", help="write a JSON report here")
     ap.add_argument("-v", "--verbose", action="store_true", help="show passing cases too")

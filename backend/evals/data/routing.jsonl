@@ -14,3 +14,14 @@
 {"text": "Help me write a polite email declining a meeting invitation", "role": "general"}
 {"text": "Summarise the plot of Pride and Prejudice", "role": "general"}
 {"text": "What should I pack for a week-long hiking trip in Scotland?", "role": "general"}
+{"text": "Rewrite this email so it sounds friendlier", "role": "general"}
+{"text": "What should I cook with eggplant and rice?", "role": "general"}
+{"text": "Why is my Dockerfile build so slow?", "role": "code"}
+{"text": "Write a SQL query for the top 10 customers by revenue", "role": "code"}
+{"text": "Explain this TypeScript error: Type 'string' is not assignable to type 'number'", "role": "code"}
+{"text": "If 5 machines make 5 widgets in 5 minutes, how long do 100 machines take for 100 widgets? Solve it step by step", "role": "reasoning"}
+{"text": "Prove that the square root of 2 is irrational", "role": "reasoning"}
+{"text": "hey", "role": "small_fast"}
+{"text": "Give me a packing list for a weekend in the mountains", "role": "general"}
+{"text": "Refactor this function to use async/await", "role": "code"}
+{"text": "Calculate the probability of rolling two sixes", "role": "reasoning"}

@@ -290,7 +290,7 @@ function WhatFits() {
         small part for each word, which is how a “30B” can run quickly on some laptops. Speeds are estimates.
       </p>
       <table className="fb-table">
-        <thead><tr><th>Size</th><th>Example</th><th>Download</th><th>Here</th><th>Words</th></tr></thead>
+        <thead><tr><th>Size</th><th>Example</th><th>Download</th><th>Here</th><th>Speed</th></tr></thead>
         <tbody>
           {d.models.map((m) => (
             <tr key={m.label}>

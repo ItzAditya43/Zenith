@@ -209,7 +209,13 @@ def _version(name: str) -> float:
 
 
 def best_remote(role: str, names: list[str]) -> str | None:
-    """The API model to use for a role in "API first" mode, judged by name:
+    """The API model "API first" mode uses for a role."""
+    ranked = rank_remote(role, names)
+    return ranked[0] if ranked else None
+
+
+def rank_remote(role: str, names: list[str]) -> list[str]:
+    """API models for a role, best first, judged by name:
     quick replies get a cheap model, everything else a mid-priced one. The
     most expensive tier is never picked automatically — pin it if you want
     it. Within a tier: providers in the order you allowed them, then stable
@@ -224,8 +230,6 @@ def best_remote(role: str, names: list[str]) -> str | None:
     pool = [n for n in names if is_cloud_model(n) and not _NOT_CHAT.search(n.split("::", 1)[-1])]
     if role == "vision":
         pool = [n for n in pool if "vision" in caps(n) or "vision" in _model_caps.get(n, frozenset())]
-    if not pool:
-        return None
 
     def tier(n: str) -> int:
         bare = n.split("::", 1)[-1]
@@ -239,7 +243,7 @@ def best_remote(role: str, names: list[str]) -> str | None:
         return (allowed.index(prov) if prov in allowed else len(allowed), tier(n), coder,
                 1 if _UNSTABLE.search(bare) else 0, -_version(bare), len(bare), idx)
 
-    return min(enumerate(pool), key=key)[1]
+    return [n for _, n in sorted(enumerate(pool), key=key)]
 
 
 class ModelRegistry:
