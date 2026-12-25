@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-25
+
+### Fixed
+- Zenith could start with no visible window when another program's virtual X server had taken over the display number. It now checks that the display is really the desktop's, and uses Wayland if not.
+- If the app was killed or crashed, its backend kept running and the next start talked to the old one.
+
 ## [1.4.0] — 2026-12-25
 
 ### Added

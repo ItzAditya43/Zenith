@@ -9,7 +9,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "1.4.0",
+    version: "1.4.1",
     date: "2026-12-25",
     title: "A companion on your desktop",
     items: [

@@ -14,7 +14,38 @@ import uvicorn
 from app.main import app as fastapi_app
 
 
+def _stop_with_the_app() -> None:
+    """Quit when the desktop app that started us is gone. A normal quit stops
+    us already; this covers it being killed or crashing, which used to leave
+    an old backend answering on the port."""
+    import os
+    import signal
+    import threading
+    import time
+
+    try:
+        parent = int(os.environ.get("ZENITH_PARENT_PID", ""))
+    except ValueError:
+        return
+    if os.name != "posix" or parent <= 1:  # on Windows, os.kill(pid, 0) would end that process
+        return
+
+    def watch() -> None:
+        while True:
+            time.sleep(3)
+            try:
+                os.kill(parent, 0)
+            except ProcessLookupError:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+            except PermissionError:
+                pass  # still there
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def main() -> None:
+    _stop_with_the_app()
     port = int(os.environ.get("ZENITH_PORT") or os.environ.get("CORTEX_PORT") or "8420")
     # 127.0.0.1 only by default — a desktop app's backend shouldn't be exposed
     # to the network unless the user deliberately opts into LAN access.

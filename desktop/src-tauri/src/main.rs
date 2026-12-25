@@ -292,9 +292,35 @@ fn check_for_updates(app: tauri::AppHandle, interactive: bool) {
     });
 }
 
-/// The AppImage asks GTK for X11, which panics at startup when the X server
-/// can't be reached (its socket can vanish on a long-running Wayland
-/// session). If Wayland is there, use that instead.
+/// Is this X server the one that shows windows on a Wayland desktop? It says
+/// so with an XWAYLAND extension. Speaks just enough of the X protocol to ask.
+#[cfg(target_os = "linux")]
+fn is_xwayland(mut s: std::os::unix::net::UnixStream) -> std::io::Result<bool> {
+    use std::io::{Read, Write};
+    let limit = Some(std::time::Duration::from_secs(2));
+    s.set_read_timeout(limit)?;
+    s.set_write_timeout(limit)?;
+    s.write_all(&[b'l', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0])?; // little-endian, protocol 11.0, no auth
+    let mut head = [0u8; 8];
+    s.read_exact(&mut head)?;
+    if head[0] != 1 {
+        return Ok(false); // refused
+    }
+    let mut rest = vec![0u8; u16::from_le_bytes([head[6], head[7]]) as usize * 4];
+    s.read_exact(&mut rest)?;
+    let name = b"XWAYLAND";
+    let mut ask = vec![98, 0, 4, 0, name.len() as u8, 0, 0, 0]; // QueryExtension
+    ask.extend_from_slice(name);
+    s.write_all(&ask)?;
+    let mut reply = [0u8; 32];
+    s.read_exact(&mut reply)?;
+    Ok(reply[0] == 1 && reply[8] == 1)
+}
+
+/// The AppImage asks GTK for X11. On a Wayland desktop that goes wrong in two
+/// ways: the X server can't be reached (GTK panics), or DISPLAY leads to some
+/// other one, such as a test tool's invisible Xvfb that took the number over
+/// (the window opens where nobody can see it). Use Wayland in both cases.
 #[cfg(target_os = "linux")]
 fn use_wayland_if_x11_is_gone() {
     use std::os::unix::net::UnixStream;
@@ -307,8 +333,9 @@ fn use_wayland_if_x11_is_gone() {
         Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => n,
         _ => return,
     };
-    if UnixStream::connect(format!("/tmp/.X11-unix/X{number}")).is_err() {
-        eprintln!("zenith: X display {display} can't be reached; using Wayland.");
+    let usable = UnixStream::connect(format!("/tmp/.X11-unix/X{number}")).and_then(is_xwayland).unwrap_or(false);
+    if !usable {
+        eprintln!("zenith: X display {display} isn't this desktop's; using Wayland.");
         std::env::set_var("GDK_BACKEND", "wayland");
     }
 }
@@ -360,7 +387,9 @@ fn main() {
                 .expect("zenith-backend sidecar missing")
                 .env("ZENITH_DATA_DIR", data_dir)
                 .env("ZENITH_PORT", "8420")
-                .env("ZENITH_BIND", "127.0.0.1");
+                .env("ZENITH_BIND", "127.0.0.1")
+                // So the backend stops too if the app is killed or crashes.
+                .env("ZENITH_PARENT_PID", std::process::id().to_string());
 
             let (_rx, child) = sidecar.spawn().expect("failed to start backend");
             app.state::<Backend>().0.lock().unwrap().replace(child);
